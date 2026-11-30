@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.5.4';
+const APP_VERSION = '5.6.0';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -476,7 +476,8 @@ function renderSide() {
   const due = dueBadgeCount();
   const navHtml = nav.map(([id, label, ic]) => {
     const on = pg === id || (id === 'projects' && pg === 'project');
-    const badge = id === 'due' && due ? `<span class="navbadge" title="${due} overdue or due today">${due}</span>` : '';
+    const attn = id === 'operations' ? opsAlerts().length : 0;
+    const badge = id === 'due' && due ? `<span class="navbadge" title="${due} overdue or due today">${due}</span>` : attn ? `<span class="navbadge attn" title="${attn} ${attn === 1 ? 'job needs' : 'jobs need'} attention">${attn}</span>` : '';
     return `<a class="nav press${on ? ' on' : ''}" href="#/${id}" title="${label}">${ic}<span class="lbl">${label}</span>${badge}</a>`;
   }).join('');
   const projs = activeProjects().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 30);
@@ -562,7 +563,7 @@ function renderToast() {
     box.className = 'gs-' + U.theme;
     return;
   }
-  box.innerHTML = t ? `<div class="toast" role="status" aria-live="polite">${I.tick(14, 'currentColor')}<span class="tt">${esc(t.text)}</span>${t.canUndo ? `<button id="gs-undo" class="toastbtn press" data-act="undo">Undo <span class="kbd">Ctrl/⌘ Z</span></button>` : ''}</div>` : '';
+  box.innerHTML = t ? `<div class="toast" role="status" aria-live="polite">${t.link ? I.clock : I.tick(14, 'currentColor')}<span class="tt">${esc(t.text)}</span>${t.link ? `<button class="toastbtn pri press" data-act="${t.link[1]}">${esc(t.link[0])}</button><button class="toastx press" data-act="toastClose" aria-label="Dismiss">${I.x(13)}</button>` : ''}${t.canUndo ? `<button id="gs-undo" class="toastbtn press" data-act="undo">Undo <span class="kbd">Ctrl/⌘ Z</span></button>` : ''}</div>` : '';
   if (t && t.canUndo) setTimeout(() => { const b = document.getElementById('gs-undo'); if (b && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) b.focus({ preventScroll: true }); }, 30);
   if (box.firstElementChild) box.firstElementChild.closest('#toastbox').style.cssText = '';
   // themed even though outside gs-root
@@ -783,15 +784,18 @@ function rowHtml(p, x, cur) {
       ? `<button class="ptag opt press" data-act="reqToggle" data-pid="${p.id}" data-k="${k}" title="Optional: hidden from the Tasklist and not counted in progress. Click to make it required for this project.">OPTIONAL</button>`
       : `<button class="ptag req press" data-act="reqToggle" data-pid="${p.id}" data-k="${k}" title="Required for this project only. Click to make it optional again.">REQUIRED HERE</button>`) : '';
   const grip = x.kind === 'c' ? `<span class="grip cgrip" title="Drag to reorder" aria-hidden="true">${svg(14, '<circle cx="9" cy="6" r="1"></circle><circle cx="15" cy="6" r="1"></circle><circle cx="9" cy="12" r="1"></circle><circle cx="15" cy="12" r="1"></circle><circle cx="9" cy="18" r="1"></circle><circle cx="15" cy="18" r="1"></circle>', 2.4)}</span>` : '';
-  const titleCell = `<span style="display:flex;align-items:center;gap:8px;min-width:0">${grip}<span class="stitle" data-act="expand" data-pid="${p.id}" data-k="${k}" title="${esc(x.title)}">${esc(x.title)}</span>${tag}${noteIc}</span>`;
+  const editing = x.kind === 'c' && U.cedit === mk;
+  const titleCell = `<span style="display:flex;align-items:center;gap:8px;min-width:0">${grip}${editing
+    ? `<label style="flex:1;min-width:0;display:flex"><span class="sr">Step name</span><input id="cedit-${k}" class="cedit" value="${esc(x.title)}" data-commit="ctitle" data-id="${p.id}" data-k="${k}" autocomplete="off" spellcheck="true"></label>`
+    : `<span class="stitle" data-act="expand" data-pid="${p.id}" data-k="${k}"${x.kind === 'c' ? ' data-cedit="1"' : ''} title="${esc(x.title)}${x.kind === 'c' ? ' · double-click to rename' : ''}">${esc(x.title)}</span>`}${tag}${noteIc}</span>`;
   // tools
   let tools = '';
   if (x.kind === 'c') {
     const cs = (p.custom || []).filter(cc => cc.stage === x.stage); const idx = cs.findIndex(cc => cc.id === k);
-    tools = `<button class="ibtn press" data-act="moveCustom" data-pid="${p.id}" data-k="${k}" data-v="-1" title="Move up" ${idx <= 0 ? 'disabled' : ''}>${I.up}</button><button class="ibtn press" data-act="moveCustom" data-pid="${p.id}" data-k="${k}" data-v="1" title="Move down" ${idx >= cs.length - 1 ? 'disabled' : ''}>${I.dn}</button><button class="ibtn press" data-act="toTemplate" data-pid="${p.id}" data-k="${k}" title="Add to template (every project)">${svg(14, '<rect x="3" y="3" width="6" height="6" rx="1.5"></rect><rect x="15" y="15" width="6" height="6" rx="1.5"></rect><path d="M6 9v4a2 2 0 0 0 2 2h7"></path>')}</button><button class="ibtn del press" data-act="deleteCustom" data-pid="${p.id}" data-k="${k}" title="Delete step">${I.trash()}</button>`;
+    tools = `<button class="ibtn press" data-act="cEdit" data-pid="${p.id}" data-k="${k}" title="Rename" aria-label="Rename step">${svg(14, '<path d="M4 20h4L19 9l-4-4L4 16v4z"></path><path d="M13.5 6.5l4 4"></path>', 1.8)}</button><button class="ibtn press" data-act="moveCustom" data-pid="${p.id}" data-k="${k}" data-v="-1" title="Move up" ${idx <= 0 ? 'disabled' : ''}>${I.up}</button><button class="ibtn press" data-act="moveCustom" data-pid="${p.id}" data-k="${k}" data-v="1" title="Move down" ${idx >= cs.length - 1 ? 'disabled' : ''}>${I.dn}</button><button class="ibtn press" data-act="toTemplate" data-pid="${p.id}" data-k="${k}" title="Add to template (every project)">${svg(14, '<rect x="3" y="3" width="6" height="6" rx="1.5"></rect><rect x="15" y="15" width="6" height="6" rx="1.5"></rect><path d="M6 9v4a2 2 0 0 0 2 2h7"></path>')}</button><button class="ibtn del press" data-act="deleteCustom" data-pid="${p.id}" data-k="${k}" title="Delete step">${I.trash()}</button>`;
   }
   const toolsCell = `<span class="toolcell" style="display:flex;align-items:center;gap:4px;justify-content:flex-end">${procBtn}<span class="tools">${tools}</span></span>`;
-  const exp = U.expanded[mk] ? `<div class="sexp">${x.detail ? `<span>${esc(x.detail)}</span>` : ''}<label style="display:block"><span class="sr">Note</span><textarea id="note-${k}" class="note" rows="2" placeholder="Add a note for this project…" data-commit="note" data-pid="${p.id}" data-k="${k}">${esc(st.note)}</textarea></label></div>` : '';
+  const exp = U.expanded[mk] ? `<div class="sexp">${x.kind === 'c' && !editing ? `<label class="cname"><span>Step name</span><input id="cname-${k}" class="note" value="${esc(x.title)}" data-commit="ctitle" data-id="${p.id}" data-k="${k}" autocomplete="off"></label>` : ''}${x.detail ? `<span>${esc(x.detail)}</span>` : ''}<label style="display:block"><span class="sr">Note</span><textarea id="note-${k}" class="note" rows="2" placeholder="Add a note for this project…" data-commit="note" data-pid="${p.id}" data-k="${k}">${esc(st.note)}</textarea></label></div>` : '';
   return `<div class="${cls}" style="--d:${delay}ms" data-pid="${p.id}" data-k="${k}"${x.kind === 'c' ? ` data-cid="${k}" data-stage="${x.stage}" draggable="true"` : ''}><button class="check press" data-act="toggle" data-pid="${p.id}" data-k="${k}" aria-label="${st.s === 'Done' ? 'Mark not done' : 'Mark done'}">${I.tick()}</button><span class="snum">${x.n || ''}</span>${titleCell}${toolsCell}${due}${pri}${status}${exp}</div>`;
 }
 
@@ -1107,7 +1111,7 @@ function pageDashboard() {
     return `<button class="irow" data-act="goOps" title="Open in Operations"><span style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(shortName(p.name))}${now ? '<span class="nowtag">NOW</span>' : ''}</span><span style="font-size:11.5px;color:var(--muted)">${esc(p.crew || 'No crew leader yet')}</span></span><span class="mono" style="font-size:11.5px;white-space:nowrap;color:var(--${warn ? 'urgent' : now ? 'prog' : 'muted'})"${now && p.installDate ? ` title="${esc(startedLabel(p.installDate))}"` : ''}>${date}</span><span class="progbtn${done === ids.length ? ' done' : warn ? ' warn' : ''}"><span class="pbar2"><i style="width:${Math.round(done / ids.length * 100)}%"></i></span><span class="pnum">${done}/${ids.length}</span><span>${now ? 'Install' : 'Pre-install'}</span></span></button>`;
   }).join('') : `<div class="gempty" style="padding:8px 16px 12px">No jobs past processing yet.</div>`;
   const opsCard = `<section class="card dcard rise" style="animation-delay:70ms"><div class="dhd">${tog('o', 'Operations', `<span style="color:var(--muted);display:flex">${I.truck(15)}</span>`)}<span class="sums">${sums.map(([n, l, c]) => `<span class="sum${c}"><b>${n}</b>${l}</span>`).join('')}</span><button class="dlink press" data-act="goOps">Big board ›</button></div>
-    ${dc.o ? '' : `<div class="cbody opsgrid"><div class="opscol"><div class="olabel">Needs processing</div>${procRows}</div><div class="opscol"><div class="olabel">Installs</div>${instRows}</div></div><div class="opsgrid after"><div class="opscol"><div class="olabel">Backorders</div>${afterMini(ST_BACK)}</div><div class="opscol"><div class="olabel">Warranty replacements</div>${afterMini(ST_WARR)}</div></div>`}</section>`;
+    ${dc.o ? '' : `${(() => { const al = opsAlerts(); return al.length ? `<div class="attndash"><div class="olabel">Needs attention · ${al.length}</div>${attnRows(al, true)}</div>` : ''; })()}<div class="cbody opsgrid"><div class="opscol"><div class="olabel">Needs processing</div>${procRows}</div><div class="opscol"><div class="olabel">Installs</div>${instRows}</div></div><div class="opsgrid after"><div class="opscol"><div class="olabel">Backorders</div>${afterMini(ST_BACK)}</div><div class="opscol"><div class="olabel">Warranty replacements</div>${afterMini(ST_WARR)}</div></div>`}</section>`;
   // recently edited (one row)
   const recent = activeProjects().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 16);
   const recCard = `<section class="drawer rise" style="animation-delay:140ms;margin-top:18px"><div class="dhd" style="padding:12px 16px">${tog('r', 'Recently edited')}<button class="dlink press" data-act="navx" data-v="#/projects">All projects ›</button></div>
@@ -1277,7 +1281,7 @@ function pageOperations() {
   const byDate = (a, b) => (a.installDate ? daysFrom(a.installDate) : 9999) - (b.installDate ? daysFrom(b.installDate) : 9999) || a.name.localeCompare(b.name);
   const sec = (id, title, list, sub) => `<section class="card dcard rise sched${U.odrop === id ? ' dropping' : ''}" data-dropzone="${id}" style="animation-delay:${id === 'now' ? 60 : 110}ms"><div class="dhd"><h2>${title}</h2><span class="mono" style="font-size:12px;color:var(--muted)">${list.length}</span></div>
     ${list.length ? `<div class="colhead srow-grid"><span></span><span>Job</span><span>Install date</span><span>Crew leader</span><span>Progress</span><span></span></div>${list.slice().sort(byDate).map(p => schedRow(p, id)).join('')}` : `<div class="gempty dropzone-empty" style="padding:6px 18px 16px">${id === 'now' ? 'Nothing installing right now. Drag a job here when the crew starts.' : 'No processed jobs waiting. Jobs land here once steps 25 and 26 are done.'}</div>`}</section>`;
-  return head + `<div id="emslot"></div><div style="display:flex;flex-direction:column;gap:18px">${procCard}${sec('now', 'Installing now', now, 'crew is on site')}${sec('up', 'Upcoming', upcoming, 'drag between sections to organize · doesn’t change any steps')}${afterCard(ST_BACK, 160)}${afterCard(ST_WARR, 210)}</div>`;
+  return head + `<div id="emslot"></div><div style="display:flex;flex-direction:column;gap:18px">${attnCard(opsAlerts())}${procCard}${sec('now', 'Installing now', now, 'crew is on site')}${sec('up', 'Upcoming', upcoming, 'drag between sections to organize · doesn’t change any steps')}${afterCard(ST_BACK, 160)}${afterCard(ST_WARR, 210)}</div>`;
 }
 function schedRow(p, zone) {
   const isNow = zone === 'now'; const ids = opsItems(p, isNow ? 5 : 4);
@@ -1299,6 +1303,57 @@ function schedRow(p, zone) {
     <div style="position:relative"><button class="progbtn press${done === ids.length ? ' done' : warn ? ' warn' : ''}" data-act="menu" data-kind="prog" data-key="${p.id}" aria-haspopup="dialog" aria-expanded="${pOpen}" title="${warn ? 'Install is within 3 days and pre-install isn’t finished' : 'Open checklist'}"><span class="pbar2"><i style="width:${Math.round(done / ids.length * 100)}%"></i></span><span class="pnum">${done}/${ids.length}</span><span>${isNow ? 'Install' : 'Pre-install'}</span></button>${pop}</div>
     <button class="ibtn press" data-act="${isNow ? 'pauseInstall' : 'startInstall'}" data-pid="${p.id}" title="${isNow ? 'Move back to Upcoming' : 'Move to Installing now'}" aria-label="${isNow ? 'Move back to Upcoming' : 'Start install'}">${isNow ? svg(14, '<path d="M12 5v14M6 13l6 6 6-6"></path>', 2) : svg(14, '<path d="M12 19V5M6 11l6-6 6 6"></path>', 2)}</button>
   </div>`;
+}
+/* ============================================================
+   OPERATIONS — "Needs attention": a short list of jobs that need a nudge, each with one fix.
+   Shown at the top of Operations and on the Dashboard's Operations card, counted on the sidebar,
+   and announced once a day. Each item can be snoozed for 3 days (synced, so every device agrees).
+   ============================================================ */
+const ATTN = { ready: 'go', stuck: 'hot', unsched: 'warn', behind: 'hot', long: 'warn', wrap: 'go' };
+function procDate(p) { const a = ((p.steps || {}).w25 || {}).doneAt || '', b = ((p.steps || {}).w26 || {}).doneAt || ''; const d = a > b ? a : b; return d || null; }
+function opsAlerts() {
+  const out = []; const { proc, now, upcoming } = opsParts();
+  const snz = (S.settings.opsSnooze || {}); const tIso = todayISO();
+  const add = (p, type, text, act) => { const key = p.id + ':' + type; if (snz[key] && snz[key] > tIso) return; out.push({ p, type, key, text, act }); };
+  proc.forEach(p => { const a = soldAge(p); if (a !== null && a >= 14) add(p, 'stuck', `sold ${a} days ago and still needs processing`, ['Write email', 'attnEmail']); });
+  upcoming.forEach(p => {
+    const pre = opsItems(p, 4); const left = pre.filter(x => !isClosed(x.st.s)).length;
+    if (p.installDate) {
+      const n = daysFrom(p.installDate);
+      if (n <= 0) add(p, 'ready', n === 0 ? 'installs today' : `was set to install ${installLabel(p.installDate)}`, ['Move to Installing now', 'attnStart']);
+      else if (n <= 3 && left) add(p, 'behind', `installs ${installLabel(p.installDate)} · ${left} of ${pre.length} pre-install left`, ['Open checklist', 'attnPre']);
+    } else { const pd = procDate(p); const age = pd ? -daysFrom(pd) : null; if (age !== null && age >= 7) add(p, 'unsched', `processed ${age} days ago, no install date yet`, ['Set date', 'attnDate']); }
+  });
+  now.forEach(p => { if (p.installDate) { const d = 1 - daysFrom(p.installDate); if (d > 10) add(p, 'long', `on day ${d} of the install`, ['Open project', 'attnOpen']); } });
+  activeProjects().forEach(p => {
+    if (stepS(p, 25) === 'N/A' || stepS(p, 26) === 'N/A') return;
+    const items = projItems(p); if (!installDone(p, items)) return;
+    if (items.some(x => x.stage >= ST_BACK && !isClosed(x.st.s))) return;
+    add(p, 'wrap', 'is finished: install done, no backorders or warranty left', ['Archive', 'attnArchive']);
+  });
+  return out;
+}
+function attnRows(list, compact) {
+  return list.map(a => `<div class="attnrow ${ATTN[a.type]}${compact ? ' sm' : ''}"><span class="attndot"></span>
+    <span class="attntxt"><a href="#/project/${a.p.id}" class="clink">${esc(shortName(a.p.name))}</a> ${esc(a.text)}</span>
+    <button class="btn press attnbtn" data-act="${a.act[1]}" data-pid="${a.p.id}">${esc(a.act[0])}</button>
+    <button class="ibtn press attnsnz" data-act="attnSnooze" data-v="${a.key}" title="Snooze 3 days" aria-label="Snooze 3 days">${I.clock}</button></div>`).join('');
+}
+function attnCard(list) {
+  if (!list.length) return '';
+  return `<section class="card dcard rise attncard"><div class="dhd"><h2>Needs attention</h2><span class="mono" style="font-size:12px;color:var(--muted)">${list.length}</span><span class="attnhint">· snooze any for 3 days with the clock</span></div><div class="attnlist">${attnRows(list)}</div></section>`;
+}
+function attnSnooze(key) {
+  const until = new Date(today0()); until.setDate(until.getDate() + 3);
+  settingsChange(st => { st.opsSnooze = Object.assign({}, st.opsSnooze || {}); const t = todayISO(); Object.keys(st.opsSnooze).forEach(k => { if (st.opsSnooze[k] <= t) delete st.opsSnooze[k]; }); st.opsSnooze[key] = isoOf(until); }, 'Snoozed for 3 days');
+}
+/* once a day, the first time the app opens: a quiet toast if anything needs attention */
+function dailyAttention() {
+  const t = todayISO(); if (lsGet('gs5:attnDay', '') === t) return;
+  const n = opsAlerts().length; lsSet('gs5:attnDay', t); if (!n) return;
+  const id = Date.now() + Math.random();
+  U.toast = { id, text: n + (n === 1 ? ' job needs' : ' jobs need') + ' attention on Operations', link: ['Operations ›', 'goOps'] };
+  renderToast(); setTimeout(() => { if (U.toast && U.toast.id === id) { U.toast = null; renderToast(); } }, 9000);
 }
 function startInstall(pid) {
   const p = S.projects[pid]; if (!p) return;
@@ -1932,6 +1987,11 @@ function deleteCurrent() {
 /* ============================================================
    EVENTS
    ============================================================ */
+/* rename a project-only step in place */
+function startCEdit(pid, k) {
+  U.cedit = pid + ':' + k; render();
+  const el = document.getElementById('cedit-' + k); if (el) { el.focus(); el.select(); }
+}
 function commitField(el) {
   const f = el.dataset.commit;
   const id = el.dataset.id || U.route.id;
@@ -1940,6 +2000,13 @@ function commitField(el) {
   if (f === 'note') {
     const k = el.dataset.k; const x = getItem(p, k); if (!x || (x.st.note || '') === el.value) return;
     mutate(p.id, q => setItem(q, k, { note: el.value }), 'Note saved');
+    return;
+  }
+  if (f === 'ctitle') {
+    const k = el.dataset.k; const x = getItem(p, k); const wasEditing = U.cedit === p.id + ':' + k; U.cedit = null;
+    if (!x) return;
+    if (!v || v === x.title) { el.value = x.title; if (wasEditing) render(); return; }
+    mutate(p.id, q => setItem(q, k, { title: v }), 'Renamed to “' + v + '”');
     return;
   }
   if (f === 'name' && !v) { el.value = p.name; return; }
@@ -1986,7 +2053,7 @@ document.addEventListener('keydown', (e) => {
     setTimeout(() => { const el = document.getElementById(kind === 'crew' ? 'add-crew' : 'add-designer'); if (el) { el.value = ''; el.focus(); } }, 0); return;
   }
   if (t.dataset && t.dataset.commit && t.tagName === 'INPUT' && (e.key === 'Enter' || e.key === 'Escape')) {
-    if (e.key === 'Escape') { const p = S.projects[t.dataset.id || U.route.id]; if (p) t.value = p[t.dataset.commit] || ''; }
+    if (e.key === 'Escape') { const p = S.projects[t.dataset.id || U.route.id]; if (p) { if (t.dataset.commit === 'ctitle') { const x = getItem(p, t.dataset.k); t.value = x ? x.title : t.value; } else t.value = p[t.dataset.commit] || ''; } }
     e.preventDefault(); t.blur(); return;
   }
   if (t.dataset && t.dataset.dsearch && e.key === 'Enter') { e.preventDefault(); U.search = t.value; location.hash = '#/projects'; return; }
@@ -2171,6 +2238,15 @@ document.addEventListener('click', (e) => {
     case 'archiveFolder': removeFolder(a.dataset.id, 'arch'); break;
     case 'deleteFolder': removeFolder(a.dataset.id, 'gone'); break;
     case 'stats': toggleStats(); break;
+    case 'attnSnooze': attnSnooze(v); break;
+    case 'attnStart': startInstall(a.dataset.pid); break;
+    case 'attnEmail': { const pid = a.dataset.pid; if (U.route.page === 'operations') openEmail(pid); else go('#/operations/' + pid, { exit: true }); break; }
+    case 'attnOpen': go('#/project/' + a.dataset.pid); break;
+    case 'attnArchive': archiveById(a.dataset.pid); render(); break;
+    case 'attnDate': case 'attnPre': { const pid = a.dataset.pid; const kind = a.dataset.act === 'attnDate' ? 'idate' : 'prog';
+      const open = () => { U.menu = { kind, key: pid }; U.menuFresh = true; render(); U.menuFresh = false; const row = document.querySelector('[data-opid="' + pid + '"]'); if (row) row.scrollIntoView({ block: 'center', behavior: motionOK() ? 'smooth' : 'auto' }); };
+      if (U.route.page === 'operations') open(); else { go('#/operations', { exit: true }); setTimeout(open, motionOK() ? 420 : 60); } break; }
+    case 'cEdit': startCEdit(a.dataset.pid, k); break;
     case 'pstats': toggleFold('pstats'); break;
     case 'tagSel': U.tagSel = v; render(); break;
     case 'tagAdd': { const pid = (U.menu && U.menu.kind === 'tag' && U.menu.key) || U.route.id; tagAdd(pid, v); break; }
@@ -2187,7 +2263,11 @@ document.addEventListener('click', (e) => {
     case 'raise': closeMenu(); if (p) { const x = getItem(p, k); const sgx = suggestion(x); const nv = sgx ? sgx.target : LEVELS[Math.min(LEVELS.indexOf(x.st.p) + 1, 2)]; mutate(p.id, q => setItem(q, k, { p: nv }), '“' + x.title + '” raised to ' + PL[nv]); } break;
     case 'dismiss': closeMenu(); if (p) { const sgx = suggestion(getItem(p, k)); mutate(p.id, q => setItem(q, k, { dis: sgx ? sgx.target : 'URGENT' })); } break;
     case 'setDue': closeMenu(); if (p) { const x = getItem(p, k); mutate(p.id, q => setItem(q, k, { due: v, dis: false }), v ? 'Target date set to ' + fmtDay(v) : 'Target date cleared'); } break;
-    case 'expand': if (p) { const key = p.id + ':' + k; U.expanded[key] = !U.expanded[key]; render(); if (U.expanded[key]) setTimeout(() => { const el = document.getElementById('note-' + k); if (el && !el.value) el.focus(); }, 0); } break;
+    case 'expand': if (p) { const key = p.id + ':' + k;
+      /* a second click on a project-only step's name within ~0.4s = double-click: rename it */
+      if (a.dataset.cedit && U.lastTitle && U.lastTitle.key === key && Date.now() - U.lastTitle.t < 420) { U.lastTitle = null; delete U.expanded[key]; startCEdit(p.id, k); break; }
+      U.lastTitle = { key, t: Date.now() };
+      U.expanded[key] = !U.expanded[key]; render(); if (U.expanded[key]) setTimeout(() => { const el = document.getElementById('note-' + k); if (el && !el.value) el.focus(); }, 0); } break;
     case 'moveCustom': if (p) mutate(p.id, q => { const list = q.custom; const i = list.findIndex(c => c.id === k); const st = list[i].stage; const same = list.map((c, j) => [c, j]).filter(([c]) => c.stage === st); const pos = same.findIndex(([c]) => c.id === k); const tgt = same[pos + Number(v)]; if (!tgt) return; const j = tgt[1]; [list[i], list[j]] = [list[j], list[i]]; }); break;
     case 'deleteCustom': if (p) { const x = getItem(p, k); mutate(p.id, q => { q.custom = q.custom.filter(c => c.id !== k); }, '“' + x.title + '” deleted'); } break;
     case 'stage': if (!t.closest('[data-stop]')) toggleStage(Number(a.dataset.i)); break;
@@ -2306,4 +2386,5 @@ renderToast();
 initCloud();
 if (LOCAL_ONLY) { setTimeout(purgeArchive, 800); setTimeout(runMigrations, 400); }
 maybeOpenEmailFromRoute();
+setTimeout(dailyAttention, 3500);
 window.GS = { S, U, render, putProject, version: APP_VERSION };
