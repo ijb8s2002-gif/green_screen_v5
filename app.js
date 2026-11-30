@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.6.0';
+const APP_VERSION = '5.6.1';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -787,7 +787,7 @@ function rowHtml(p, x, cur) {
   const editing = x.kind === 'c' && U.cedit === mk;
   const titleCell = `<span style="display:flex;align-items:center;gap:8px;min-width:0">${grip}${editing
     ? `<label style="flex:1;min-width:0;display:flex"><span class="sr">Step name</span><input id="cedit-${k}" class="cedit" value="${esc(x.title)}" data-commit="ctitle" data-id="${p.id}" data-k="${k}" autocomplete="off" spellcheck="true"></label>`
-    : `<span class="stitle" data-act="expand" data-pid="${p.id}" data-k="${k}"${x.kind === 'c' ? ' data-cedit="1"' : ''} title="${esc(x.title)}${x.kind === 'c' ? ' · double-click to rename' : ''}">${esc(x.title)}</span>`}${tag}${noteIc}</span>`;
+    : `<span class="stitle" data-act="expand" data-pid="${p.id}" data-k="${k}"${x.kind === 'c' ? ' data-cedit="1"' : ''} title="${esc(x.title)}${x.kind === 'c' ? ' · right-click to rename' : ''}">${esc(x.title)}</span>`}${tag}${noteIc}</span>`;
   // tools
   let tools = '';
   if (x.kind === 'c') {
@@ -795,7 +795,7 @@ function rowHtml(p, x, cur) {
     tools = `<button class="ibtn press" data-act="cEdit" data-pid="${p.id}" data-k="${k}" title="Rename" aria-label="Rename step">${svg(14, '<path d="M4 20h4L19 9l-4-4L4 16v4z"></path><path d="M13.5 6.5l4 4"></path>', 1.8)}</button><button class="ibtn press" data-act="moveCustom" data-pid="${p.id}" data-k="${k}" data-v="-1" title="Move up" ${idx <= 0 ? 'disabled' : ''}>${I.up}</button><button class="ibtn press" data-act="moveCustom" data-pid="${p.id}" data-k="${k}" data-v="1" title="Move down" ${idx >= cs.length - 1 ? 'disabled' : ''}>${I.dn}</button><button class="ibtn press" data-act="toTemplate" data-pid="${p.id}" data-k="${k}" title="Add to template (every project)">${svg(14, '<rect x="3" y="3" width="6" height="6" rx="1.5"></rect><rect x="15" y="15" width="6" height="6" rx="1.5"></rect><path d="M6 9v4a2 2 0 0 0 2 2h7"></path>')}</button><button class="ibtn del press" data-act="deleteCustom" data-pid="${p.id}" data-k="${k}" title="Delete step">${I.trash()}</button>`;
   }
   const toolsCell = `<span class="toolcell" style="display:flex;align-items:center;gap:4px;justify-content:flex-end">${procBtn}<span class="tools">${tools}</span></span>`;
-  const exp = U.expanded[mk] ? `<div class="sexp">${x.kind === 'c' && !editing ? `<label class="cname"><span>Step name</span><input id="cname-${k}" class="note" value="${esc(x.title)}" data-commit="ctitle" data-id="${p.id}" data-k="${k}" autocomplete="off"></label>` : ''}${x.detail ? `<span>${esc(x.detail)}</span>` : ''}<label style="display:block"><span class="sr">Note</span><textarea id="note-${k}" class="note" rows="2" placeholder="Add a note for this project…" data-commit="note" data-pid="${p.id}" data-k="${k}">${esc(st.note)}</textarea></label></div>` : '';
+  const exp = U.expanded[mk] ? `<div class="sexp">${x.detail ? `<span>${esc(x.detail)}</span>` : ''}<label style="display:block"><span class="sr">Note</span><textarea id="note-${k}" class="note" rows="2" placeholder="Add a note for this project…" data-commit="note" data-pid="${p.id}" data-k="${k}">${esc(st.note)}</textarea></label></div>` : '';
   return `<div class="${cls}" style="--d:${delay}ms" data-pid="${p.id}" data-k="${k}"${x.kind === 'c' ? ` data-cid="${k}" data-stage="${x.stage}" draggable="true"` : ''}><button class="check press" data-act="toggle" data-pid="${p.id}" data-k="${k}" aria-label="${st.s === 'Done' ? 'Mark not done' : 'Mark done'}">${I.tick()}</button><span class="snum">${x.n || ''}</span>${titleCell}${toolsCell}${due}${pri}${status}${exp}</div>`;
 }
 
@@ -925,6 +925,11 @@ document.addEventListener('click', (e) => {
     }
   }
 }, true);
+/* right-click a project-only step's name to rename it (instead of the browser menu) */
+document.addEventListener('contextmenu', (e) => {
+  const t = e.target.closest && e.target.closest('.stitle[data-cedit]'); if (!t) return;
+  e.preventDefault(); delete U.expanded[t.dataset.pid + ':' + t.dataset.k]; startCEdit(t.dataset.pid, t.dataset.k);
+});
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.dpick.open').forEach(d => d.classList.remove('open')); });
 /* Sort picker: the app's own pop-up menu (same as the date, priority and status menus) instead of the browser's list */
 function sortPicker(key, cur, opts) {
@@ -2264,9 +2269,6 @@ document.addEventListener('click', (e) => {
     case 'dismiss': closeMenu(); if (p) { const sgx = suggestion(getItem(p, k)); mutate(p.id, q => setItem(q, k, { dis: sgx ? sgx.target : 'URGENT' })); } break;
     case 'setDue': closeMenu(); if (p) { const x = getItem(p, k); mutate(p.id, q => setItem(q, k, { due: v, dis: false }), v ? 'Target date set to ' + fmtDay(v) : 'Target date cleared'); } break;
     case 'expand': if (p) { const key = p.id + ':' + k;
-      /* a second click on a project-only step's name within ~0.4s = double-click: rename it */
-      if (a.dataset.cedit && U.lastTitle && U.lastTitle.key === key && Date.now() - U.lastTitle.t < 420) { U.lastTitle = null; delete U.expanded[key]; startCEdit(p.id, k); break; }
-      U.lastTitle = { key, t: Date.now() };
       U.expanded[key] = !U.expanded[key]; render(); if (U.expanded[key]) setTimeout(() => { const el = document.getElementById('note-' + k); if (el && !el.value) el.focus(); }, 0); } break;
     case 'moveCustom': if (p) mutate(p.id, q => { const list = q.custom; const i = list.findIndex(c => c.id === k); const st = list[i].stage; const same = list.map((c, j) => [c, j]).filter(([c]) => c.stage === st); const pos = same.findIndex(([c]) => c.id === k); const tgt = same[pos + Number(v)]; if (!tgt) return; const j = tgt[1]; [list[i], list[j]] = [list[j], list[i]]; }); break;
     case 'deleteCustom': if (p) { const x = getItem(p, k); mutate(p.id, q => { q.custom = q.custom.filter(c => c.id !== k); }, '“' + x.title + '” deleted'); } break;
