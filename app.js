@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.6.2';
+const APP_VERSION = '5.6.5';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -599,9 +599,9 @@ function pageProjects() {
   const head = `<div class="phead"><div><div class="eyebrow">${all.length} active ${all.length === 1 ? 'project' : 'projects'}</div><h1>Projects</h1></div>
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
       <label><span class="sr">Search projects</span><input id="f-search" class="search" placeholder="Search client, address, PO or #tag" value="${esc(U.search)}" data-input="search" autocomplete="off"></label>
-      ${sortPicker('sort', U.sort, sorts)}<button class="sel selbtn press statbtn${U.pstats ? ' on' : ''}" data-act="pstats" aria-expanded="${!!U.pstats}" title="Projects by tag">${svg(14, '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path>', 2)}Stats</button>
+      ${sortPicker('sort', U.sort, sorts)}
       <button class="btn pri press" data-act="newProject">${I.plus}New project</button>
-    </div></div>${U.pstats || U.pstatsClosing ? pstatsHtml() : ''}`;
+    </div></div>`;
   if (!all.length) {
     return head + `<div class="empty rise"><h2>No projects yet</h2><p>Start your first project and it’ll be filed here by designer, like drawers in a cabinet.</p><button class="btn pri press" data-act="newProject">${I.plus}New project</button></div>`;
   }
@@ -1015,6 +1015,7 @@ function pageTasklist() {
       <label><span class="sr">Search tasks</span><input id="t-search" class="search" placeholder="Search tasks, projects or #tag" value="${esc(U.tsearch || '')}" data-input="tsearch" autocomplete="off"></label>
       ${sortPicker('tsort', U.tsort || 'due', TSORTS)}
       <button class="sel selbtn press statbtn${U.stats ? ' on' : ''}" data-act="stats" aria-expanded="${!!U.stats}" title="Recent activity">${svg(14, '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path>', 2)}Stats</button>
+      <button class="btn pri press" data-act="newProject">${I.plus}New project</button>
     </div></div>
     ${U.stats || U.statsClosing ? statsHtml() : ''}
     <div style="margin:-8px 0 18px">${designerPills()}</div>`;
@@ -1578,11 +1579,13 @@ let purgedOnce = false;
    STATS — fold-open panel on the Tasklist
    ============================================================ */
 const STAT_RANGES = [['week', 'Week', 'Last 7 days, by day'], ['month', 'Month', 'Last 30 days, by day'], ['half', '6 months', 'Last 6 months, by week'], ['year', 'Year', 'Last 12 months, by month']];
-function statBuckets(range, tag) {
-  const days = activityDays(); const t0 = today0(); const out = [];
+function statBuckets(range, tag, prev, daysIn) {
+  const days = daysIn || activityDays(); const t0 = today0(); const out = [];
+  /* prev = the same-length period just before this one (for "vs last period") */
+  if (prev) { if (range === 'week') t0.setDate(t0.getDate() - 7); else if (range === 'month') t0.setDate(t0.getDate() - 30); else if (range === 'half') t0.setDate(t0.getDate() - 182); else t0.setMonth(t0.getMonth() - 12); }
   const day = (n) => { const d = new Date(t0); d.setDate(d.getDate() - n); return d; };
-  const blank = () => ({ t: {}, new: 0, sold: 0, inst: 0 });
-  const addDay = (b, iso) => { let x = days[iso]; if (!x) return;
+  const blank = () => ({ t: {}, new: 0, sold: 0, inst: 0, days: [] });
+  const addDay = (b, iso) => { b.days.push(iso); let x = days[iso]; if (!x) return;
     if (tag) { const g = (x.g || {})[tag]; if (!g) return; b.t[tag] = (b.t[tag] || 0) + (g.t || 0); b.new += g.new || 0; b.sold += g.sold || 0; b.inst += g.inst || 0; return; }
     Object.entries(x.t || {}).forEach(([k, v]) => { b.t[k] = (b.t[k] || 0) + v; }); b.new += x.new || 0; b.sold += x.sold || 0; b.inst += x.inst || 0; };
   if (range === 'week' || range === 'month') {
@@ -1594,51 +1597,85 @@ function statBuckets(range, tag) {
     for (let m = 11; m >= 0; m--) { const ref = new Date(t0.getFullYear(), t0.getMonth() - m, 1); const b = blank(); const pre = ref.getFullYear() + '-' + pad(ref.getMonth() + 1) + '-'; Object.keys(days).forEach(k => { if (k.startsWith(pre)) addDay(b, k); }); b.tip = MO[ref.getMonth()] + ' ' + ref.getFullYear(); b.lbl = MO[ref.getMonth()]; out.push(b); }
   }
   out.forEach(b => { b.tasks = Object.values(b.t).reduce((a, v) => a + v, 0); });
+  out.start = out.length ? (range === 'year' ? (() => { const r = new Date(t0.getFullYear(), t0.getMonth() - 11, 1); return isoOf(r); })() : out[0].days[0]) : '';
   return out;
+}
+/* which jobs made each milestone, by day (for the hover on the lanes; deleted jobs only count) */
+function milestoneNames() {
+  const m = {};
+  Object.values(S.projects).forEach(p => projEvents(p).forEach(ev => { if (ev.t === 'task') return; const d = m[ev.d] || (m[ev.d] = { new: [], sold: [], inst: [] }); d[ev.t].push(shortName(p.name)); }));
+  return m;
+}
+const STAT_PREV = { week: 'prior 7 days', month: 'prior 30 days', half: 'prior 6 months', year: 'prior 12 months' };
+/* "▲ 12%" for bigger numbers, "+2" for small counts (a jump from 1 to 3 isn't really +200%) */
+function statDelta(cur, prev, has) {
+  if (!has) return { txt: 'No earlier data yet', cls: 'flat', arrow: '' };
+  const d = cur - prev; if (!d) return { txt: 'No change', cls: 'flat', arrow: '' };
+  const up = d > 0; const big = prev >= 10 && cur >= 10;
+  return { txt: big ? Math.round(Math.abs(d) / prev * 100) + '%' : String(Math.abs(d)), cls: up ? 'up' : 'down', arrow: up ? '▲' : '▼' };
+}
+/* a milestone mark: open circle (new), filled circle (sold), checked square (installed); 2+ shows the count */
+function mileMark(cx, cy, n, k, tip) {
+  const t = `<title>${esc(tip)}</title>`;
+  if (n > 1) { const w = n > 9 ? 23 : 18; const fill = k === 'sold';
+    return `<g class="mmk">${t}<rect x="${(cx - w / 2).toFixed(1)}" y="${cy - 7.5}" width="${w}" height="15" rx="${k === 'inst' ? 3.5 : 7.5}" fill="${fill ? 'var(--ink)' : 'var(--panel)'}" stroke="var(--ink)" stroke-width="1.3"></rect><text x="${cx.toFixed(1)}" y="${cy + 3.5}" text-anchor="middle" class="mmn${fill ? ' inv' : ''}">${n}</text></g>`; }
+  if (k === 'new') return `<g class="mmk">${t}<circle cx="${cx.toFixed(1)}" cy="${cy}" r="4.6" fill="var(--panel)" stroke="var(--ink)" stroke-width="1.5"></circle></g>`;
+  if (k === 'sold') return `<g class="mmk">${t}<circle cx="${cx.toFixed(1)}" cy="${cy}" r="5" fill="var(--ink)"></circle></g>`;
+  return `<g class="mmk">${t}<rect x="${(cx - 5).toFixed(1)}" y="${cy - 5}" width="10" height="10" rx="2.5" fill="var(--panel)" stroke="var(--ink)" stroke-width="1.4"></rect><path d="M${(cx - 2.6).toFixed(1)} ${cy} l1.8 1.9 l3.4 -3.8" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></g>`;
 }
 function statsHtml() {
   const range = U.statRange || 'month';
-  const B = statBuckets(range);
+  const days = activityDays();
+  const B = statBuckets(range, null, false, days), P = statBuckets(range, null, true, days);
+  const hasPrev = Object.keys(days).some(k => k < B.start);
+  const names = milestoneNames();
   const ds = designers();
   const keys = ds.map(d => d.id); const extra = [...new Set(B.flatMap(b => Object.keys(b.t)))].filter(k => !keys.includes(k));
   const order = keys.concat(extra);
   const colorOf = (k) => keys.includes(k) ? dColor(k) : 'var(--muted)';
-  const W = 900, H = 190, L = 34, base = H - 22, top = 12;
+  const W = 760, L = 64, base = 150, top = 10, H = 238;
   const max = Math.max(1, ...B.map(b => b.tasks));
   const nice = (() => { if (max <= 4) return max; const p10 = Math.pow(10, Math.floor(Math.log10(max))); for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p10 >= max) return Math.round(m * p10); return max; })();
   const bw = (W - L) / B.length, gap = Math.min(8, bw * 0.28);
-  let bars = `<line x1="${L}" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"></line>`;
-  [0.5, 1].forEach(f => { const y = base - (base - top) * f; bars += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-dasharray="2 4"></line><text x="${L - 8}" y="${y + 4}" text-anchor="end" class="stx">${Math.round(nice * f)}</text>`; });
+  let g = '';
+  [0, 0.25, 0.5, 0.75, 1].forEach(f => { const y = base - (base - top) * f; g += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"${f ? ' stroke-dasharray="2 4"' : ''}></line>`; if (f === 0.5 || f === 1) g += `<text x="${L - 8}" y="${y + 3.5}" text-anchor="end" class="stx">${Math.round(nice * f)}</text>`; });
+  g += `<text x="${L - 8}" y="${base - 2}" text-anchor="end" class="stx">0</text>`;
   B.forEach((b, i) => {
-    let y = base; const x = L + i * bw + gap / 2;
-    order.forEach(k => { const v = b.t[k] || 0; if (!v) return; const h = (base - top) * v / nice; y -= h; bars += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - gap).toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(2.5, bw / 6).toFixed(1)}" fill="${colorOf(k)}"><title>${esc(b.tip)} · ${b.tasks} task${b.tasks === 1 ? '' : 's'} completed</title></rect>`; });
-    if (!b.tasks) bars += `<rect x="${x.toFixed(1)}" y="${top}" width="${(bw - gap).toFixed(1)}" height="${base - top}" fill="transparent"><title>${esc(b.tip)} · no tasks completed</title></rect>`;
-    if (b.lbl) bars += `<text x="${x.toFixed(1)}" y="${H - 5}" class="stx">${b.lbl}</text>`;
+    const x = L + i * bw + gap / 2, w = bw - gap; let y = base;
+    order.forEach(k => { const v = b.t[k] || 0; if (!v) return; const h = (base - top) * v / nice; y -= h; const nm = (ds.find(d => d.id === k) || {}).name || 'Other'; g += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(2.5, bw / 6).toFixed(1)}" fill="${colorOf(k)}"><title>${esc(b.tip)} · ${esc(firstName(nm))} ${v} · ${b.tasks} total</title></rect>`; });
+    if (!b.tasks) g += `<rect x="${x.toFixed(1)}" y="${top}" width="${w.toFixed(1)}" height="${base - top}" fill="transparent"><title>${esc(b.tip)} · no tasks completed</title></rect>`;
+    if (b.lbl) g += `<text x="${x.toFixed(1)}" y="${H - 3}" class="stx">${b.lbl}</text>`;
   });
-  const H2 = 120, base2 = H2 - 16, top2 = 10;
-  const max2 = Math.max(1, ...B.map(b => Math.max(b.new, b.sold, b.inst)));
-  let lines = `<line x1="${L}" x2="${W}" y1="${base2}" y2="${base2}" stroke="var(--line)"></line><text x="${L - 8}" y="${top2 + 4}" text-anchor="end" class="stx">${max2}</text>`;
-  [['new', 'var(--waiting)', 'new projects'], ['sold', 'var(--medium)', 'sold'], ['inst', 'var(--prog)', 'installations']].forEach(([k, c, nm]) => {
-    const pts = B.map((b, i) => [L + i * bw + bw / 2, base2 - (base2 - top2) * b[k] / max2]);
-    lines += `<polyline points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></polyline>`;
-    if (B.length <= 30) pts.forEach((p, i) => { lines += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6" fill="${c}"><title>${esc(B[i].tip)} · ${B[i][k]} ${nm}</title></circle>`; });
+  [['new', 'New'], ['sold', 'Sold'], ['inst', 'Installed']].forEach(([k, lab], j) => {
+    const y = 172 + j * 22;
+    g += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"></line>${mileMark(L - 56, y, 1, k, lab)}<text x="${L - 47}" y="${y + 3.5}" class="stln">${lab}</text>`;
+    B.forEach((b, i) => { const n = b[k]; if (!n) return; const who = b.days.flatMap(d => (names[d] || {})[k] || []); const more = n - who.length;
+      const tip = `${b.tip} · ${n} ${k === 'new' ? 'new project' + (n === 1 ? '' : 's') : k === 'sold' ? 'sold' : 'installed'}${who.length ? ': ' + who.join(', ') : ''}${more > 0 && who.length ? ' + ' + more + ' since deleted' : ''}`;
+      g += mileMark(L + i * bw + bw / 2, y, n, k, tip); });
   });
-  const sum = (k) => B.reduce((a, b) => a + b[k], 0);
-  const totalTasks = sum('tasks');
+  const sum = (A, k) => A.reduce((a, b) => a + b[k], 0);
+  const sumD = (A, k) => A.reduce((a, b) => a + (b.t[k] || 0), 0);
+  const totalTasks = sum(B, 'tasks');
   const busiest = B.reduce((a, b) => (b.tasks > a.tasks ? b : a), B[0]);
   const sub = STAT_RANGES.find(r => r[0] === range)[2];
-  const legend = ds.map(d => `<span class="slg"><i style="background:${dColor(d.id)}"></i>${esc(firstName(d.name))}</span>`).join('');
+  const vs = STAT_PREV[range];
+  const tiles = [['tasks', 'Tasks completed'], ['new', 'New projects'], ['sold', 'Sold'], ['inst', 'Installed']].map(([k, l]) => { const c = sum(B, k), dl = statDelta(c, sum(P, k), hasPrev);
+    return `<div class="stnum"><span>${l}</span><b>${c}</b><em class="stdl ${dl.cls}" title="${hasPrev ? 'Compared with the ' + vs + ' (' + sum(P, k) + ')' : 'Comparisons start once there’s a full earlier period'}">${dl.arrow ? `<i>${dl.arrow}</i>` : ''}${dl.txt}${hasPrev && dl.cls !== 'flat' ? ` <small>vs ${vs}</small>` : ''}</em></div>`; }).join('');
+  const dTot = order.map(k => sumD(B, k)); const dMax = Math.max(1, ...dTot);
+  const rail = order.filter((k, i) => keys.includes(k) || dTot[i]).map(k => { const i = order.indexOf(k); const v = dTot[i]; const nm = (ds.find(d => d.id === k) || {}).name || 'Other'; const dl = statDelta(v, sumD(P, k), hasPrev);
+    return `<div class="sdes"><div class="sdtop"><span class="sdname"><i style="background:${colorOf(k)}"></i>${esc(firstName(nm))}</span><b>${v}</b></div>
+      <div class="sdbar"><span style="width:${Math.round(100 * v / dMax)}%;background:${colorOf(k)}"></span></div>
+      <div class="sdsub">${totalTasks ? Math.round(100 * v / totalTasks) + '% of tasks' : '—'}${hasPrev ? ` · <em class="stdl ${dl.cls}" title="Compared with the ${vs} (${sumD(P, k)})">${dl.arrow ? `<i>${dl.arrow}</i>` : ''}${dl.cls === 'flat' ? 'same' : dl.txt}</em>` : ''}</div></div>`; }).join('');
   const fold = U.statsClosing ? ' closing' : U.statsFresh ? ' opening' : '';
   return `<div class="fold${fold}" id="statsfold"><div class="foldin"><section class="card statcard" aria-label="Activity stats">
     <div class="sthead"><h2>Activity</h2><span class="stsub">${sub}</span><span style="flex:1"></span>
       <div class="segctl" role="group" aria-label="Time range">${STAT_RANGES.map(([v, l]) => `<button class="press${v === range ? ' on' : ''}" data-act="statRange" data-v="${v}" aria-pressed="${v === range}">${l}</button>`).join('')}</div>
       <button class="ibtn press" data-act="stats" aria-label="Close stats" title="Close" style="width:30px;height:30px">${I.x(15)}</button></div>
-    <div class="stnums">${[[totalTasks, 'Tasks completed'], [sum('new'), 'New projects'], [sum('sold'), 'Sold'], [sum('inst'), 'Installations']].map(([n, l]) => `<div class="stnum"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
-    <div class="stcap">Tasks completed ${legend}${busiest && busiest.tasks ? `<span class="stbusy">Busiest: ${esc(busiest.tip)} · ${busiest.tasks} task${busiest.tasks === 1 ? '' : 's'}</span>` : ''}</div>
-    <svg class="stchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tasks completed, ${esc(sub.toLowerCase())}, stacked by designer">${bars}</svg>
-    <div class="stcap">Milestones <span class="slg"><i style="background:var(--waiting)"></i>New projects</span><span class="slg"><i style="background:var(--medium)"></i>Sold</span><span class="slg"><i style="background:var(--prog)"></i>Installations</span></div>
-    <svg class="stchart" viewBox="0 0 ${W} ${H2}" role="img" aria-label="New projects, sold and installations, ${esc(sub.toLowerCase())}">${lines}</svg>
-    ${totalTasks + sum('new') + sum('sold') + sum('inst') === 0 ? `<div class="stempty">Activity shows up here as you check off tasks, add projects, sell and install. Steps filled in automatically when a project is entered at a later stage don’t count.</div>` : ''}
+    <div class="stnums">${tiles}</div>
+    <div class="stgrid"><div class="strail"><div class="stlab">By designer</div>${rail}${busiest && busiest.tasks ? `<div class="stbusy">Busiest: ${esc(busiest.tip)} · ${busiest.tasks}</div>` : ''}</div>
+      <div class="stmain"><div class="stcap">Tasks completed</div>
+      <svg class="stchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tasks completed by designer, with new projects, sold and installed, ${esc(sub.toLowerCase())}">${g}</svg></div></div>
+    ${totalTasks + sum(B, 'new') + sum(B, 'sold') + sum(B, 'inst') === 0 ? `<div class="stempty">Activity shows up here as you check off tasks, add projects, sell and install. Steps filled in automatically when a project is entered at a later stage don’t count.</div>` : ''}
   </section></div></div>`;
 }
 /* fold panels clip their content only while folding, so sticky columns and menus work once open */
@@ -1741,8 +1778,8 @@ function activityDays() {
   Object.values(S.projects).forEach(p => projEvents(p).forEach(ev => addEvent(days, ev)));
   return days;
 }
-/* The tally keeps one year of history; older days are dropped (Stats never looks back further). */
-function activityCutoff() { const d = today0(); d.setFullYear(d.getFullYear() - 1); return isoOf(d); }
+/* The tally keeps two years of history (so Year can compare with the year before); older days are dropped. */
+function activityCutoff() { const d = today0(); d.setFullYear(d.getFullYear() - 2); return isoOf(d); }
 function trimActivity() {
   const days = (S.activity && S.activity.days) || {}; const cut = activityCutoff();
   const old = Object.keys(days).filter(k => k < cut); if (!old.length) return;
@@ -2032,6 +2069,49 @@ app.addEventListener('focusout', (e) => {
 });
 app.addEventListener('focusin', (e) => { if (e.target.dataset && e.target.dataset.commit) U.busy = false; });
 
+/* ============================================================
+   KEYBOARD SHORTCUTS — only when you're not typing, never with Ctrl/⌘/Alt (so nothing clashes with
+   Chrome or Windows). Anything that changes data or moves pages needs Shift, so a stray key does nothing.
+   ============================================================ */
+const KB_GO = { D: ['dashboard', 'Dashboard'], T: ['tasklist', 'Tasklist'], S: ['due', 'Due Soon'], P: ['projects', 'Projects'], O: ['operations', 'Operations'], W: ['workflow', 'Workflow'], A: ['archived', 'Archived'] };
+const KB_LIST = [['Shift', 'N', 'New project'], ['', '/', 'Search this page'], ['Shift', 'G', 'then D · T · S · P · O · W · A: go to Dashboard, Tasklist, Due Soon, Projects, Operations, Workflow, Archived'], ['Shift', '[', 'Collapse or expand the sidebar'], ['Shift', '1 · 2 · 3', 'Set the priority of the task under the mouse: Low · Medium · Urgent'], ['Shift', 'Enter', 'Open the project of the task under the mouse'], ['', 'Esc', 'Close a menu, panel or form'], ['Shift', '?', 'Show this list'], ['Ctrl/⌘', 'Z', 'Undo']];
+document.addEventListener('mouseover', (e) => { const r = e.target.closest && e.target.closest('[data-mk], .step[data-pid][data-k]'); U.hoverRow = r ? (r.dataset.mk || r.dataset.pid + ':' + r.dataset.k) : null; }, true);
+function kbSheet(open) {
+  let el = document.getElementById('kbsheet');
+  if (!open) { if (el) el.remove(); U.kbOpen = false; return; }
+  if (!el) { el = document.createElement('div'); el.id = 'kbsheet'; (document.querySelector('.gs-root') || document.body).appendChild(el); el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-kbclose]')) kbSheet(false); }); }
+  U.kbOpen = true;
+  el.innerHTML = `<div class="kbcard" role="dialog" aria-label="Keyboard shortcuts"><div class="kbhd"><h2>Keyboard shortcuts</h2><button class="ibtn press" data-kbclose="1" aria-label="Close">${I.x(15)}</button></div>
+    <p class="kbnote">They only work when you're not typing in a box.</p>
+    ${KB_LIST.map(([m, k, d]) => `<div class="kbrow"><span class="kbkeys">${m ? `<kbd>${m}</kbd>` : ''}${k.split(' · ').map(x => `<kbd>${esc(x)}</kbd>`).join('')}</span><span>${esc(d)}</span></div>`).join('')}</div>`;
+}
+function kbFlash(text) { const id = Date.now() + Math.random(); U.toast = { id, text }; renderToast(); setTimeout(() => { if (U.toast && U.toast.id === id) { U.toast = null; renderToast(); } }, 1800); }
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  const t = e.target; if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') || t.isContentEditable) return;
+  if (U.kbOpen) { if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); kbSheet(false); } return; }
+  if (U.np || U.email) return;
+  /* second key of Shift+G */
+  if (U.kbGo) { const k = (e.key || '').toUpperCase(); if (k === 'SHIFT') return; clearTimeout(U.kbGo); U.kbGo = null; if (KB_GO[k]) { e.preventDefault(); if (U.route.page !== KB_GO[k][0]) go('#/' + KB_GO[k][0]); } else if (U.toast && /^Go to/.test(U.toast.text)) { U.toast = null; renderToast(); } return; }
+  if (e.key === '/' && !e.shiftKey) { const f = document.querySelector('#f-search, #t-search, #d-search, #a-search'); if (f) { e.preventDefault(); f.focus(); f.select(); } return; }
+  if (e.key === '?') { e.preventDefault(); kbSheet(true); return; }
+  if (!e.shiftKey) return;
+  const code = e.code;
+  if (code === 'KeyN') { e.preventDefault(); openNewProject(); return; }
+  if (code === 'KeyG') { e.preventDefault(); U.kbGo = setTimeout(() => { U.kbGo = null; }, 1600); kbFlash('Go to… D Dashboard · T Tasklist · S Due Soon · P Projects · O Operations · W Workflow · A Archived'); return; }
+  if (code === 'BracketLeft') { e.preventDefault(); U.collapsed = !U.collapsed; lsSet(LS.side, U.collapsed); render(); setTimeout(fitSideProjects, 360); return; }
+  const pri = { Digit1: 'LOW', Digit2: 'MEDIUM', Digit3: 'URGENT' }[code];
+  if (pri || code === 'Enter') {
+    e.preventDefault();
+    const hv = U.hoverRow && document.querySelector(`[data-mk="${U.hoverRow}"]:hover, .step[data-pid][data-k]:hover`) ? U.hoverRow : null;
+    if (!hv) { kbFlash(pri ? 'Point at a task, then press Shift + 1, 2 or 3' : 'Point at a task, then press Shift + Enter'); return; }
+    const [pid, k] = hv.split(':'); const p = S.projects[pid]; const x = p && getItem(p, k); if (!x) return;
+    if (code === 'Enter') { go('#/project/' + pid); return; }
+    if (isClosed(x.st.s)) { kbFlash('“' + x.title + '” is closed'); return; }
+    if (x.st.p === pri) { kbFlash('Already ' + PL[pri] + ' priority'); return; }
+    mutate(p.id, q => setItem(q, k, { p: pri }), '“' + x.title + '” · ' + PL[pri] + ' priority');
+  }
+});
 document.addEventListener('keydown', (e) => {
   const t = e.target;
   const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '');
@@ -2392,4 +2472,4 @@ initCloud();
 if (LOCAL_ONLY) { setTimeout(purgeArchive, 800); setTimeout(runMigrations, 400); }
 maybeOpenEmailFromRoute();
 setTimeout(dailyAttention, 3500);
-window.GS = { S, U, render, putProject, version: APP_VERSION };
+window.GS = { S, U, render, putProject, putMeta, version: APP_VERSION };
