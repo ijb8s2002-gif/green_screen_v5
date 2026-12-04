@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.6.5';
+const APP_VERSION = '5.6.6';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -1635,11 +1635,12 @@ function statsHtml() {
   const colorOf = (k) => keys.includes(k) ? dColor(k) : 'var(--muted)';
   const W = 760, L = 64, base = 150, top = 10, H = 238;
   const max = Math.max(1, ...B.map(b => b.tasks));
-  const nice = (() => { if (max <= 4) return max; const p10 = Math.pow(10, Math.floor(Math.log10(max))); for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p10 >= max) return Math.round(m * p10); return max; })();
+  /* round y-axis: steps of 1, 2, 5, 10, 20, 25, 50… with at most 4 intervals, every line labelled */
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000].find(st => Math.ceil(max / st) <= 4) || 5000;
+  const nice = Math.max(step, Math.ceil(max / step) * step);
   const bw = (W - L) / B.length, gap = Math.min(8, bw * 0.28);
   let g = '';
-  [0, 0.25, 0.5, 0.75, 1].forEach(f => { const y = base - (base - top) * f; g += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"${f ? ' stroke-dasharray="2 4"' : ''}></line>`; if (f === 0.5 || f === 1) g += `<text x="${L - 8}" y="${y + 3.5}" text-anchor="end" class="stx">${Math.round(nice * f)}</text>`; });
-  g += `<text x="${L - 8}" y="${base - 2}" text-anchor="end" class="stx">0</text>`;
+  for (let v = 0; v <= nice; v += step) { const y = base - (base - top) * v / nice; g += `<line x1="${L}" x2="${W}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)"${v ? ' stroke-dasharray="2 4"' : ''}></line><text x="${L - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" class="stx">${v}</text>`; }
   B.forEach((b, i) => {
     const x = L + i * bw + gap / 2, w = bw - gap; let y = base;
     order.forEach(k => { const v = b.t[k] || 0; if (!v) return; const h = (base - top) * v / nice; y -= h; const nm = (ds.find(d => d.id === k) || {}).name || 'Other'; g += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(2.5, bw / 6).toFixed(1)}" fill="${colorOf(k)}"><title>${esc(b.tip)} · ${esc(firstName(nm))} ${v} · ${b.tasks} total</title></rect>`; });

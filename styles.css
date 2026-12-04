@@ -230,7 +230,7 @@ h2{margin:0;font-size:15px;font-weight:600}
 .stchart{display:block;width:100%;height:auto;overflow:visible}
 .stchart .ghost{fill:none;stroke:var(--muted);stroke-width:1;stroke-dasharray:3 2.5;opacity:.75}
 .stx{font-family:'Geist Mono',monospace;font-size:10px;fill:var(--muted)}
-.stln{font-family:'Geist',sans-serif;font-size:11px;fill:var(--muted)}
+.stln{font-family:'Geist',sans-serif;font-size:9px;fill:var(--muted)}
 .mmn{font-family:'Geist Mono',monospace;font-size:10px;font-weight:600;fill:var(--ink)}
 .mmn.inv{fill:var(--panel)}
 .mmk{cursor:default}
