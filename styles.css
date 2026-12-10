@@ -694,11 +694,14 @@ h2{margin:0;font-size:15px;font-weight:600}
   .step .opt{opacity:1}
   .duebtn.empty{opacity:.55}
   .poedit::placeholder{opacity:.5}
+  /* bigger touch targets for small round buttons (the look stays the same) */
+  .check,.swbtn,.ock{position:relative}
+  .check::before,.swbtn::before,.ock::before{content:'';position:absolute;inset:-10px;border-radius:99px}
 }
 
 /* ---------- round 3: operations ---------- */
-.ohead{display:grid;grid-template-columns:22px 226px 104px minmax(0,1fr) 80px;gap:12px;padding:4px 16px 6px}
-.orow2{display:grid;grid-template-columns:22px 226px 104px minmax(0,1fr) 80px;align-items:center;gap:12px;padding:9px 16px;border-top:1px solid var(--line)}
+.ohead{display:grid;grid-template-columns:22px minmax(110px,226px) minmax(64px,104px) minmax(0,1fr) 80px;gap:12px;padding:4px 16px 6px}
+.orow2{display:grid;grid-template-columns:22px minmax(110px,226px) minmax(64px,104px) minmax(0,1fr) 80px;align-items:center;gap:12px;padding:9px 16px;border-top:1px solid var(--line)}
 .orow2:hover{background:var(--hover)}
 .orow2 .clink{max-width:100%}
 .orow2.leaving{animation:vanish .62s cubic-bezier(.4,0,.2,1) forwards;overflow:hidden;pointer-events:none}
@@ -708,7 +711,8 @@ h2{margin:0;font-size:15px;font-weight:600}
 .ewrite{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:11.5px;padding:3px 9px;border-radius:99px;cursor:pointer;white-space:nowrap}
 .ewrite:hover{background:var(--hover)}
 .ewrite.draft{color:var(--prog);background:var(--progBg);border-color:transparent}
-.srow-grid{grid-template-columns:16px 238px 104px 150px 190px minmax(170px,1fr) 30px}
+.srow-grid{grid-template-columns:16px minmax(110px,238px) minmax(64px,104px) minmax(112px,150px) minmax(120px,190px) minmax(150px,1fr) 30px}
+@media (max-width:1279px){.srow-grid,.orow2,.ohead{gap:10px}}
 .opo .poedit{margin-left:-6px}
 .orow2:hover .poedit,.srow:hover .poedit{background:var(--hover)}
 .orow2:hover .poedit::placeholder,.srow:hover .poedit::placeholder{opacity:.6}
@@ -841,3 +845,8 @@ select.ein{appearance:none;-webkit-appearance:none;background:var(--bg) url("dat
 .kbkeys{display:flex;gap:4px;flex-wrap:wrap}
 .kbcard kbd{font-family:'Geist Mono',monospace;font-size:11px;background:var(--bg);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--ink)}
 @media (prefers-reduced-motion:reduce){#kbsheet,.kbcard{animation:none}}
+
+/* menus float in their own layer so nothing can clip them (v5.6.7) */
+#menulayer{position:static}
+.smenu.floating{position:fixed;z-index:120;overflow-y:auto;overscroll-behavior:contain}
+.smenu.floating.up{transform-origin:bottom center}

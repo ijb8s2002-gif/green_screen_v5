@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.6.6';
+const APP_VERSION = '5.6.7';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -436,7 +436,7 @@ function render() {
   U.hsRoute = U.route.page + (U.route.id || '');
   /* keep each wide table where it was scrolled to, so menus open in view */
   if (hsKeep.length) [...main.querySelectorAll('.hscroll')].forEach((h, i) => { const sl = hsKeep[i] || 0; if (!sl) return; edgeFade(h);
-    if (h.classList.contains('scrolls') && h.querySelector('.smenu:not(.dpmenu)')) { h.dataset.sl = sl; h.style.setProperty('--sl', sl); h.classList.add('mopen'); } else h.scrollLeft = sl; });
+    h.scrollLeft = sl; });
   U.enter = false;
   if (U.route.page === 'dashboard') fitRecentRow();
   layoutOpenBoxes();
@@ -445,6 +445,7 @@ function render() {
   edgeFades();
   keepStageBar(oldRow);
   POPPED.clear(); POPPED_NOW.forEach(k => POPPED.add(k)); POPPED_NOW = new Set();
+  floatMenus();
   if (keep) {
     const el = document.getElementById(keep.id);
     if (el) { el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.s, keep.e); } catch (e) {} }
@@ -453,6 +454,52 @@ function render() {
   fitSideProjects();
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', getComputedStyle(r).getPropertyValue('--bg').trim() || '#F2ECE1');
 }
+/* Open menus (priority, status, date, crew, sort, checklist…) float above the page in their own layer,
+   placed next to the button that opened them and kept on screen: they flip up when there's no room
+   below, slide in from the screen edge, and scroll inside if they're taller than the space. So no card,
+   priority group or sideways-scrolling table can cut them off (iPad, small laptops). */
+function floatMenus() {
+  const root = document.querySelector('.gs-root'); if (!root) return;
+  let layer = document.getElementById('menulayer');
+  if (!layer || layer.parentNode !== root) { if (layer) layer.remove(); layer = document.createElement('div'); layer.id = 'menulayer'; root.appendChild(layer); }
+  layer.textContent = ''; U.float = null;
+  const m = root.querySelector('main .smenu:not(.dpmenu), aside .smenu:not(.dpmenu)'); if (!m) return;
+  const anchor = m.parentElement;
+  const alignLeft = m.classList.contains('left') || /^0(px)?$/.test(m.style.left || '');
+  m.classList.add('floating'); layer.appendChild(m);
+  U.float = { anchor, m, alignLeft };
+  placeFloat();
+}
+function placeFloat() {
+  const dp = document.querySelector('.dpick.open');
+  if (dp) placeAt({ anchor: dp.querySelector('.dpbtn'), m: dp.querySelector('.dpmenu'), alignLeft: dp.querySelector('.dpmenu').classList.contains('left') });
+  const f = U.float; if (!f) return;
+  if (!f.anchor.isConnected) { f.m.remove(); U.float = null; return; }
+  placeAt(f);
+}
+function placeAt(f) {
+  const r = f.anchor.getBoundingClientRect(), m = f.m, pad = 8, gap = 6;
+  if (m.classList.contains('dpmenu')) m.style.minWidth = Math.round(r.width) + 'px';
+  m.style.maxHeight = ''; m.style.right = 'auto'; m.style.bottom = 'auto';
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const w = m.offsetWidth, h = m.offsetHeight;
+  let left = f.alignLeft ? r.left : r.right - w;
+  left = Math.max(pad, Math.min(left, vw - w - pad));
+  const below = vh - r.bottom - gap - pad, above = r.top - gap - pad;
+  let top, up = false;
+  if (h <= below || below >= above) { top = r.bottom + gap; if (h > below) m.style.maxHeight = Math.max(120, below) + 'px'; }
+  else { up = true; top = Math.max(pad, r.top - gap - h); if (h > above) m.style.maxHeight = above + 'px'; }
+  m.classList.toggle('up', up);
+  m.style.left = Math.round(left) + 'px'; m.style.top = Math.round(top) + 'px';
+}
+window.addEventListener('scroll', () => placeFloat(), true);
+/* Stats chart: tapping a bar or milestone (iPad has no hover) shows its details in a toast */
+document.addEventListener('click', (e) => {
+  const el = e.target.closest && e.target.closest('.stchart rect, .stchart .mmk'); if (!el) return;
+  const t = el.querySelector(':scope > title') || (el.parentNode && el.parentNode.querySelector && el.parentNode.querySelector(':scope > title'));
+  if (t && t.textContent) kbFlash(t.textContent);
+});
+window.addEventListener('resize', () => placeFloat());
 /* Stage bar: the same bar elements are kept between renders and only their classes change,
    so every segment (any number of stages) fills or empties with the same quick transition,
    and a second render in the same moment can't cut a fill short. */
@@ -910,7 +957,7 @@ document.addEventListener('click', (e) => {
   const t = e.target;
   document.querySelectorAll('.dpick.open').forEach(d => { if (!d.contains(t)) { d.classList.remove('open'); d.querySelector('.dpbtn').setAttribute('aria-expanded', 'false'); } });
   const btn = t.closest && t.closest('.dpbtn');
-  if (btn) { e.stopPropagation(); if (U.menu) { U.menu = null; render(); return; } const d = btn.closest('.dpick'); const on = !d.classList.contains('open'); d.classList.toggle('open', on); btn.setAttribute('aria-expanded', String(on)); return; }
+  if (btn) { e.stopPropagation(); if (U.menu) { U.menu = null; render(); return; } const d = btn.closest('.dpick'); const on = !d.classList.contains('open'); d.classList.toggle('open', on); btn.setAttribute('aria-expanded', String(on)); const dm = d.querySelector('.dpmenu'); dm.classList.toggle('floating', on); if (on) placeFloat(); return; }
   const item = t.closest && t.closest('.dpmenu .mi');
   if (item) {
     e.stopPropagation();
