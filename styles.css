@@ -1016,3 +1016,10 @@ select.ein{appearance:none;-webkit-appearance:none;background:var(--bg) url("dat
 @media (max-width:700px){.drow2 .pw{display:none}}
 
 .wauto svg{flex:none}
+
+/* New project: SharePoint + Pipedrive links (v5.7.12) */
+.nplinks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.nplk{position:relative;display:block}
+.nplk svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--muted);pointer-events:none}
+.nplk .npin{padding-left:31px;font-size:13px;width:100%;box-sizing:border-box}
+@media (max-width:560px){.nplinks{grid-template-columns:minmax(0,1fr)}}

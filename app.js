@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.7.11';
+const APP_VERSION = '5.7.12';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -2268,7 +2268,7 @@ function settingsChange(fn, label) {
    NEW PROJECT MODAL
    ============================================================ */
 function openNewProject() {
-  U.np = { name: '', address: '', po: '', d: lsGet(LS.lastDesigner, (designers()[0] || {}).id || 'isaiah'), stage: 0, err: false, go: false };
+  U.np = { name: '', address: '', po: '', sp: '', pd: '', d: lsGet(LS.lastDesigner, (designers()[0] || {}).id || 'isaiah'), stage: 0, err: false, go: false };
   if (!designers().some(d => d.id === U.np.d)) U.np.d = (designers()[0] || {}).id;
   renderModal();
   setTimeout(() => { const el = document.getElementById('np-name'); if (el) el.focus(); }, 30);
@@ -2292,6 +2292,7 @@ function renderModal() {
       <div class="npf"><span>Designer</span><span role="radiogroup" aria-label="Designer" style="display:flex;gap:6px;flex-wrap:wrap">${designers().map(d => `<button class="npdz press${d.id === np.d ? ' on' : ''}" role="radio" aria-checked="${d.id === np.d}" data-act="npDesigner" data-v="${d.id}"><span class="dot" style="background:var(--c-${d.color})"></span>${esc(firstName(d.name))}</button>`).join('')}</span></div>
       <label class="npf"><span>PO# (optional)</span><input id="np-po" class="npin mono" placeholder="Add later" value="${esc(np.po)}" data-np="po" autocomplete="off" style="font-size:13px"></label>
     </div>
+    <div class="nplinks">${['sp', 'pd'].map(k => `<label class="npf"><span>${PLINKS[k][0]} link (optional)</span><span class="nplk">${LINK_I[k] || ''}<input id="np-${k}" class="npin" placeholder="${k === 'sp' ? 'Paste the folder link' : 'Paste the deal link'}" value="${esc(np[k] || '')}" data-np="${k}" autocomplete="off" spellcheck="false" inputmode="url"></span></label>`).join('')}</div>
     <div class="npf"><span>Starting stage</span>
       <div style="display:flex;gap:4px" role="radiogroup" aria-label="Starting stage">${STAGES.map((n, i) => `<button class="npseg${i < np.stage ? ' on' : i === np.stage ? ' now' : ''}" role="radio" aria-checked="${i === np.stage}" data-act="npStage" data-v="${i}" title="Start at ${n}" aria-label="Start at ${n}"><i></i></button>`).join('')}</div>
       <div class="npnote"><span style="color:var(--ink);font-weight:500">${STAGES[np.stage]}</span> · ${npStageNote()}${OPS_STAGES.includes(np.stage) ? `<span class="npops">${I.truck(11)} Shows on Operations</span>` : ''}</div>
@@ -2304,6 +2305,7 @@ function npCreate() {
   if (!np.name.trim()) { np.err = true; renderModal(); const el = document.getElementById('np-name'); if (el) el.focus(); return; }
   lsSet(LS.lastDesigner, np.d);
   const p = newProject({ name: np.name.trim(), address: np.address.trim(), po: np.po.trim(), designerId: np.d, stage: np.stage });
+  const links = {}; ['sp', 'pd'].forEach(k => { const u = cleanUrl(np[k]); if (u) links[k] = u; }); if (Object.keys(links).length) p.links = links;
   const finish = () => {
     U.np = null; renderModal();
     logEntry(p, 'Project created' + (np.stage ? ' at ' + STAGES[np.stage] : ''));
