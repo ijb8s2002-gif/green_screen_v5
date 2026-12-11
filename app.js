@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.7.9';
+const APP_VERSION = '5.7.10';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -635,7 +635,7 @@ function placeFloat() {
 function placeAt(f) {
   const z = rootZoom(); const r = f.anchor.getBoundingClientRect(), m = f.m, pad = 8, gap = 6;
   if (m.classList.contains('dpmenu')) m.style.minWidth = Math.round(r.width / z) + 'px';
-  m.style.maxHeight = ''; m.style.right = 'auto'; m.style.bottom = 'auto';
+  const keepST = m.scrollTop; m.style.maxHeight = ''; m.style.right = 'auto'; m.style.bottom = 'auto';
   const vw = document.documentElement.clientWidth, vh = window.innerHeight;
   const w = m.offsetWidth * z, h = m.offsetHeight * z; /* all maths in screen pixels, then divided by the app's zoom */
   let left = f.alignLeft ? r.left : r.right - w;
@@ -646,9 +646,11 @@ function placeAt(f) {
   if (h <= below || below >= above) { top = vr.bottom + gap; if (h > below) m.style.maxHeight = Math.round(Math.max(120, below) / z) + 'px'; }
   else { up = true; top = Math.max(pad, vr.top - gap - Math.min(h, above)); if (h > above) m.style.maxHeight = Math.round(above / z) + 'px'; }
   m.classList.toggle('up', up);
+  if (m.dataset.cap) { const cap = Number(m.dataset.cap), cur = parseFloat(m.style.maxHeight) || Infinity; if (cap < cur) m.style.maxHeight = cap + 'px'; }
   m.style.left = Math.round(left / z) + 'px'; m.style.top = Math.round(top / z) + 'px';
+  if (keepST) m.scrollTop = keepST;
 }
-window.addEventListener('scroll', () => placeFloat(), true);
+window.addEventListener('scroll', (e) => { const t = e.target; if (t && t.nodeType === 1 && t.closest && t.closest('#menulayer, .smenu, .dpick')) return; /* scrolling inside a menu must not re-place it (that reset its scroll) */ placeFloat(); }, true);
 /* Stats chart: tapping a bar or milestone (iPad has no hover) shows its details in a toast */
 document.addEventListener('click', (e) => {
   const el = e.target.closest && e.target.closest('.stchart rect, .stchart .mmk'); if (!el) return;
@@ -1431,7 +1433,7 @@ function wfAutoCell(w, i) {
   if (open) {
     const n = a ? a.n : 3; const from = a ? a.from : 'prev';
     const opts = S.workflow.map((x, j) => ({ x, j })).filter(o => o.x.id !== w.id);
-    menu = `<div class="smenu${U.menuFresh ? ' pop-in' : ''}" role="dialog" aria-label="Auto target date" style="min-width:290px;max-height:420px">
+    menu = `<div class="smenu${U.menuFresh ? ' pop-in' : ''}" role="dialog" aria-label="Auto target date" data-cap="440" style="min-width:290px;overflow-y:auto;overscroll-behavior:contain">
       <div class="mhead">Auto target date</div>
       <div class="wahint">When the step below is checked off, “${esc(w.title)}” gets a target date (only if it doesn’t have one yet).</div>
       <div class="wastep"><span>Due</span><button class="ibtn press" data-act="wautoN" data-wid="${w.id}" data-v="-1" aria-label="One day fewer" ${n <= 1 ? 'disabled' : ''}>−</button><b class="mono">${n}</b><button class="ibtn press" data-act="wautoN" data-wid="${w.id}" data-v="1" aria-label="One day more">+</button><span>business day${n === 1 ? '' : 's'} after</span></div>
