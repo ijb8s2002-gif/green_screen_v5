@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.7.7';
+const APP_VERSION = '5.7.8';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -1309,7 +1309,7 @@ function pageDashboard() {
   const jobs = opsJobs();
   const { proc, now: installing, upcoming: scheduled } = opsParts();
   const sums = [[proc.length, 'to process', proc.length ? ' hot' : ''], [installing.length, 'installing now', ''], [scheduled.filter(p => p.installDate).length, 'scheduled', ''], [scheduled.filter(p => !p.installDate).length, 'not scheduled', ''], [afterJobs(ST_BACK).length, 'backorders', ''], [afterJobs(ST_WARR).length, 'warranty', '']];
-  const mrow = (p, ring, act, extra, title) => `<div class="mrow"><button class="ock press" ${act} title="${esc(title)}">${ring.html}</button><a href="#/project/${p.id}" class="clink mname" title="${esc(p.name + '\n' + ring.tip)}"><span class="dot" style="width:7px;height:7px;background:${dColor(p.designer)}"></span>${esc(shortName(p.name))}</a><span class="mono mpo">${p.po ? esc(p.po) : '<span style="opacity:.45">No PO</span>'}</span></div>`;
+  const mrow = (p, ring, act, extra, title) => `<div class="mrow" data-act="goOps" role="button" tabindex="0" title="${esc(p.name + ' · open in Operations\n' + ring.tip)}"><button class="ock press" ${act} title="${esc(title)}">${ring.html}</button><span class="mname"><span class="dot" style="width:7px;height:7px;background:${dColor(p.designer)}"></span>${esc(shortName(p.name))}</span><span class="mono mpo">${p.po ? esc(p.po) : '<span style="opacity:.45">No PO</span>'}</span></div>`;
   const procRows = proc.length ? proc.map(p => mrow(p, procRing(p), `data-act="procBoth" data-pid="${p.id}"`, '', 'Mark Crewplan & pics and Ops email done')).join('') : `<div class="gempty qempty">All sold jobs are processed.</div>`;
   const instList = installing.concat(scheduled);
   const instRows = instList.length ? instList.map(p => {
