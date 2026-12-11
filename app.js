@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.7.5';
+const APP_VERSION = '5.7.7';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -467,7 +467,7 @@ function bulkBar() {
   const sm = om('bst') ? `<div class="smenu${U.menuFresh ? ' pop-in' : ''}" role="menu" style="min-width:150px">${STATUSES.map(st => `<button class="mi" data-act="bulkSt" data-v="${st}"><span class="chip chip-${SK[st]}"><span class="ico ico-${SK[st]}"></span>${st}</span></button>`).join('')}</div>` : '';
   const dm = om('bdue') ? `<div class="smenu${U.menuFresh ? ' pop-in' : ''}" role="menu" style="min-width:210px"><div class="mhead">Target date</div>${quickDates().map(q => `<button class="mi" data-act="bulkDue" data-v="${q.iso}">${q.label}<span class="hint">${q.hint}</span></button>`).join('')}${calBlock('', 'data-act="bulkDue"')}<button class="mi danger" data-act="bulkDue" data-v="">Clear date</button></div>` : '';
   const btn = (kind, label, menu) => `<span style="position:relative"><button class="btn press" data-act="menu" data-kind="${kind}" data-key="bulk" ${n ? '' : 'disabled'} aria-haspopup="menu">${label}${I.down}</button>${menu}</span>`;
-  return `<div class="bulkbar${appear ? ' appear' : ''}" role="toolbar" aria-label="Change selected tasks">
+  return `<div class="bulkbar${n ? ' has' : ''}${appear ? ' appear' : ''}" role="toolbar" aria-label="Change selected tasks">
     ${n ? `<b class="mono">${n}</b><span class="bbl">${n === 1 ? 'task' : 'tasks'} selected</span>` : ''}
     <button class="btn plain press" data-act="bulkAll">Select all</button>${n ? `<button class="btn plain press" data-act="bulkNone">Clear</button>` : ''}
     <span style="flex:1"></span>
@@ -697,10 +697,11 @@ function renderSide() {
       <div class="sidehead"><span class="lbl">Open projects</span></div>
       <div class="sideprojs">${projHtml}</div>
     </div>
+    <div class="sidefoot">
     <a href="#/settings" class="syncind" id="syncind"></a>
-    ${installEvt && !isStandalone() ? `<button class="toggle press installbtn" data-act="install" title="Install Green Screen as an app" style="margin-top:-18px">${I.download}<span class="lbl">Install app</span></button>` : ''}
     <button class="toggle kbt press" data-act="kbSheet" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (press ?)">${svg(16, '<rect x="2.5" y="6" width="19" height="12" rx="2.5"></rect><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9"></path>', 1.8)}<span class="lbl">Shortcuts <span class="kbd">?</span></span></button>
-    <button class="toggle press" data-act="toggleSide" aria-label="${U.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}" title="${U.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}">${I.collapse}<span class="lbl">Collapse</span></button>
+    <button class="toggle colt press" data-act="toggleSide" aria-label="${U.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}" title="${U.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}">${I.collapse}<span class="lbl">Collapse</span></button>
+    </div>
   </aside>`;
 }
 /* Sidebar open projects: show as many of the most recently edited as fit in the space above the
@@ -1308,14 +1309,8 @@ function pageDashboard() {
   const jobs = opsJobs();
   const { proc, now: installing, upcoming: scheduled } = opsParts();
   const sums = [[proc.length, 'to process', proc.length ? ' hot' : ''], [installing.length, 'installing now', ''], [scheduled.filter(p => p.installDate).length, 'scheduled', ''], [scheduled.filter(p => !p.installDate).length, 'not scheduled', ''], [afterJobs(ST_BACK).length, 'backorders', ''], [afterJobs(ST_WARR).length, 'warranty', '']];
-  const procRows = proc.length ? proc.map(p => {
-    const s = p.steps || {}; const d25 = (s.w25 || {}).s === 'Done', d26 = (s.w26 || {}).s === 'Done';
-    const soldAt = (s.w22 || {}).doneAt; const age = soldAt ? Math.max(0, -daysFrom(soldAt)) : null;
-    return `<div class="orow"><button class="ock press${d25 !== d26 ? ' half' : ''}" data-act="procBoth" data-pid="${p.id}" title="Mark steps 25 & 26 done" aria-label="Mark ${esc(p.name)} processed">${I.tick()}</button>
-      <span style="display:flex;flex-direction:column;gap:4px;min-width:0"><span style="display:flex;align-items:center;gap:7px;min-width:0"><span class="dot" style="width:7px;height:7px;background:${dColor(p.designer)}"></span><a href="#/project/${p.id}" class="clink" style="font-size:13px" title="${esc(p.name)}">${esc(shortName(p.name))}</a></span>
-      <span style="display:flex;gap:5px;flex-wrap:wrap"><button class="proc press${d25 ? ' on' : ''}" data-act="procOne" data-pid="${p.id}" data-k="w25" aria-pressed="${d25}"><span class="pk"></span>Crewplan &amp; pics</button><button class="proc press${d26 ? ' on' : ''}" data-act="procOne" data-pid="${p.id}" data-k="w26" aria-pressed="${d26}"><span class="pk"></span>Ops email</button></span></span>
-      <span class="mono ${age !== null && age >= 5 ? 'hot' : ''}" style="font-size:11.5px;align-self:start;padding-top:2px;color:${age !== null && age >= 5 ? 'var(--urgent)' : 'var(--muted)'}" title="${age === null ? 'Sold date not recorded' : 'Sold ' + age + ' days ago'}">${age === null ? '—' : age + 'd'}</span></div>`;
-  }).join('') : `<div class="gempty" style="padding:8px 16px 12px">All sold jobs are processed.</div>`;
+  const mrow = (p, ring, act, extra, title) => `<div class="mrow"><button class="ock press" ${act} title="${esc(title)}">${ring.html}</button><a href="#/project/${p.id}" class="clink mname" title="${esc(p.name + '\n' + ring.tip)}"><span class="dot" style="width:7px;height:7px;background:${dColor(p.designer)}"></span>${esc(shortName(p.name))}</a><span class="mono mpo">${p.po ? esc(p.po) : '<span style="opacity:.45">No PO</span>'}</span></div>`;
+  const procRows = proc.length ? proc.map(p => mrow(p, procRing(p), `data-act="procBoth" data-pid="${p.id}"`, '', 'Mark Crewplan & pics and Ops email done')).join('') : `<div class="gempty qempty">All sold jobs are processed.</div>`;
   const instList = installing.concat(scheduled);
   const instRows = instList.length ? instList.map(p => {
     const now = p.opsBucket === 'now'; const ids = opsItems(p, now ? 5 : 4);
@@ -1325,7 +1320,7 @@ function pageDashboard() {
     return `<button class="irow" data-act="goOps" title="Open in Operations"><span style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(shortName(p.name))}${now ? '<span class="nowtag">NOW</span>' : ''}</span><span style="font-size:11.5px;color:var(--muted)">${esc(p.crew || 'No crew leader yet')}</span></span><span class="mono" style="font-size:11.5px;white-space:nowrap;color:var(--${warn ? 'urgent' : now ? 'prog' : 'muted'})"${now && p.installDate ? ` title="${esc(startedLabel(p.installDate))}"` : ''}>${date}</span><span class="progbtn${done === ids.length ? ' done' : warn ? ' warn' : ''}"><span class="pbar2"><i style="width:${Math.round(done / ids.length * 100)}%"></i></span><span class="pnum">${done}/${ids.length}</span><span>${now ? 'Install' : 'Pre-install'}</span></span></button>`;
   }).join('') : `<div class="gempty" style="padding:8px 16px 12px">No jobs past processing yet.</div>`;
   const opsCard = `<section class="card dcard rise" style="animation-delay:70ms"><div class="dhd">${tog('o', 'Operations', `<span style="color:var(--muted);display:flex">${I.truck(15)}</span>`)}<span class="sums">${sums.map(([n, l, c]) => `<span class="sum${c}"><b>${n}</b>${l}</span>`).join('')}</span><button class="dlink press" data-act="goOps">Big board ›</button></div>
-    ${dc.o ? '' : `${(() => { const al = opsAlerts(); return al.length ? `<div class="attndash"><div class="olabel">Needs attention · ${al.length}</div>${attnRows(al, true)}</div>` : ''; })()}<div class="cbody${U.dashOpened === 'o' ? ' unfold' : ''} opsgrid"><div class="opscol"><div class="olabel">Needs processing</div>${procRows}</div><div class="opscol"><div class="olabel">Installs</div>${instRows}</div></div><div class="opsgrid after"><div class="opscol"><div class="olabel">Backorders</div>${afterMini(ST_BACK)}</div><div class="opscol"><div class="olabel">Warranty replacements</div>${afterMini(ST_WARR)}</div></div>`}</section>`;
+    ${dc.o ? '' : `${(() => { const al = opsAlerts(); return al.length ? `<div class="attndash"><div class="olabel">Needs attention · ${al.length}</div>${attnRows(al, true)}</div>` : ''; })()}<div class="cbody${U.dashOpened === 'o' ? ' unfold' : ''} oquads">${[['Needs processing', proc.length, procRows], ['Installs', instList.length, instRows], ['Backorders', afterJobs(ST_BACK).length, afterMini(ST_BACK, mrow)], ['Warranty replacements', afterJobs(ST_WARR).length, afterMini(ST_WARR, mrow)]].map(([l, n, body]) => `<div class="oq"><div class="oqh"><span>${l}</span><span class="oqn mono">${n}</span></div>${body}</div>`).join('')}</div>`}</section>`;
   // recently edited (one row)
   const recent = activeProjects().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 16);
   const recCard = `<section class="drawer rise" style="animation-delay:140ms;margin-top:18px"><div class="dhd" style="padding:12px 16px">${tog('r', 'Recently edited')}<button class="dlink press" data-act="navx" data-v="#/projects">All projects ›</button></div>
@@ -1510,7 +1505,7 @@ function pageOperations() {
     const d25 = stepS(p, 25) === 'Done', d26 = stepS(p, 26) === 'Done'; const age = soldAge(p);
     const hasDraft = p.emailDraft && p.emailDraft.touched;
     return `<div class="orow2${U.oleave[p.id] ? ' leaving' : ''}${U.oback[p.id] ? ' back' : ''}">
-      <button class="ock press${d25 !== d26 ? ' half' : ''}" data-act="procBothAnim" data-pid="${p.id}" title="Mark steps 25 &amp; 26 done" aria-label="Mark ${esc(p.name)} processed">${I.tick()}</button>
+      <button class="ock press" data-act="procBothAnim" data-pid="${p.id}" title="${esc('Mark both done\n' + procRing(p).tip)}" aria-label="Mark ${esc(p.name)} processed">${procRing(p).html}</button>
       <span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="dot" style="width:7px;height:7px;background:${dColor(p.designer)}"></span><a href="#/project/${p.id}" class="clink" title="${esc(p.name)}">${esc(shortName(p.name))}</a></span>
       <label class="opo" style="min-width:0"><span class="sr">PO number for ${esc(p.name)}</span><input class="poedit" id="opo-p-${p.id}" value="${esc(p.po || '')}" placeholder="Add PO#" data-commit="po" data-id="${p.id}" title="PO# · applies to the whole project" autocomplete="off"></label>
       <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="proc press${d25 ? ' on' : ''}" data-act="procOne" data-pid="${p.id}" data-k="${wfIdForN(25)}" aria-pressed="${d25}"><span class="pk"></span>Crewplan &amp; pics</button><button class="proc press${d26 ? ' on' : ''}" data-act="procOne" data-pid="${p.id}" data-k="${wfIdForN(26)}" aria-pressed="${d26}"><span class="pk"></span>Ops email</button><button class="ewrite press${hasDraft ? ' draft' : ''}" data-act="openEmail" data-pid="${p.id}">${svg(11, '<path d="M4 20h4L19 9l-4-4L4 16v4z"></path>', 2)}${hasDraft ? 'Edit draft' : 'Write email'}</button></span>
@@ -1678,6 +1673,17 @@ function afterPills(p, si) {
   return stageItems(p, si).map(x => { const s = x.st.s; const on = s === 'Done', na = s === 'N/A';
     return `<button class="proc press${on ? ' on' : ''}${na ? ' na' : ''}" data-act="afterStep" data-pid="${p.id}" data-k="${x.key}" aria-pressed="${on}" title="${esc(x.title)}${na ? ' · N/A (click to reopen)' : on ? ' · done (click to reopen)' : ' · click to mark done'}"><span class="pk"></span>${esc(afterLabel(x.title))}${na ? ' · N/A' : ''}</button>`; }).join('');
 }
+/* Progress ring (v5.7.7): one arc per step; filled pine when done, dashed when N/A, open when not. Replaces the half-filled circle. */
+function ockRing(items) {
+  const n = Math.max(1, items.length), cx = 10, r = 7.4, gap = n > 1 ? (n > 4 ? 26 : n > 2 ? 34 : 40) : 0;
+  const rot = n === 2 ? 180 : 0; /* two steps: first one is the left half, reading left to right */ const pt = (deg) => { const t = (deg - 90 + rot) * Math.PI / 180; return (cx + r * Math.cos(t)).toFixed(2) + ' ' + (cx + r * Math.sin(t)).toFixed(2); };
+  const segs = n === 1 ? `<circle class="seg ${items[0]}" cx="10" cy="10" r="${r}"></circle>` : items.map((s, i) => { const a0 = i * 360 / n + gap / 2, a1 = (i + 1) * 360 / n - gap / 2; return `<path class="seg ${s}" d="M${pt(a0)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(a1)}"></path>`; }).join('');
+  return `<svg class="ring" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">${segs}<path class="rtick" d="M6.4 10.3l2.4 2.4 4.8-5.2"></path></svg>`;
+}
+const ringState = (st) => st.s === 'Done' ? 'on' : st.s === 'N/A' ? 'na' : 'off';
+const ringTip = (pairs) => pairs.map(([l, s]) => l + (s === 'on' ? ' ✓' : s === 'na' ? ' · N/A' : ' · open')).join('\n');
+function afterRing(p, si) { const l = stageItems(p, si); return { html: ockRing(l.map(x => ringState(x.st))), tip: ringTip(l.map(x => [afterLabel(x.title), ringState(x.st)])) }; }
+function procRing(p) { const s = p.steps || {}; const a = ringState(s.w25 || {}), b = ringState(s.w26 || {}); return { html: ockRing([a, b]), tip: ringTip([['Crewplan & pics', a], ['Ops email', b]]) }; }
 function afterHalf(p, si) { const l = stageItems(p, si); const c = l.filter(x => isClosed(x.st.s)).length; return c > 0 && c < l.length; }
 function afterSet(pid, si, status, anim) {
   const p = S.projects[pid]; if (!p) return; const lk = pid + ':' + si;
@@ -1699,7 +1705,7 @@ function afterCard(si, delay) {
   const all = list.concat(Object.keys(U.aleave).filter(k => k.endsWith(':' + si)).map(k => S.projects[k.split(':')[0]]).filter(p => p && !list.includes(p)));
   const rows = all.map(p => { const lk = p.id + ':' + si; const age = installedAge(p);
     return `<div class="orow2${U.aleave[lk] ? ' leaving' : ''}${U.oback[lk] ? ' back' : ''}">
-      <button class="ock press${afterHalf(p, si) ? ' half' : ''}" data-act="afterDone" data-pid="${p.id}" data-i="${si}" title="Mark every ${esc(STAGES[si])} step done" aria-label="Mark ${esc(p.name)} ${esc(STAGES[si])} done">${I.tick()}</button>
+      <button class="ock press" data-act="afterDone" data-pid="${p.id}" data-i="${si}" title="${esc('Mark every ' + STAGES[si] + ' step done\n' + afterRing(p, si).tip)}" aria-label="Mark ${esc(p.name)} ${esc(STAGES[si])} done">${afterRing(p, si).html}</button>
       <span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="dot" style="width:7px;height:7px;background:${dColor(p.designer)}"></span><a href="#/project/${p.id}" class="clink" title="${esc(p.name)}">${esc(shortName(p.name))}</a></span>
       <label class="opo" style="min-width:0"><span class="sr">PO number for ${esc(p.name)}</span><input class="poedit" id="opo-a${si}-${p.id}" value="${esc(p.po || '')}" placeholder="Add PO#" data-commit="po" data-id="${p.id}" title="PO# · applies to the whole project" autocomplete="off"></label>
       <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${afterPills(p, si)}<button class="ewrite press" data-act="afterNA" data-pid="${p.id}" data-i="${si}" title="Mark the open ${esc(STAGES[si])} steps N/A">None needed</button></span>
@@ -1709,14 +1715,10 @@ function afterCard(si, delay) {
   return `<section class="card dcard rise" style="animation-delay:${delay}ms"><div class="dhd"><h2>${STAGES[si]}</h2><span class="mono" style="font-size:12px;color:var(--muted)">${list.length}</span></div>
     ${all.length ? `<div class="colhead ohead"><span></span><span>Job</span><span>PO#</span><span>Steps</span><span style="text-align:right">Installed</span></div>${rows}` : `<div class="gempty" style="padding:6px 18px 16px">${empty} Jobs show up here once Project Install is complete, until both steps are Done or N/A.</div>`}</section>`;
 }
-function afterMini(si) {
+function afterMini(si, mrow) {
   const list = afterJobs(si);
-  return list.length ? list.map(p => { const age = installedAge(p);
-    return `<div class="orow"><button class="ock press${afterHalf(p, si) ? ' half' : ''}" data-act="afterDone" data-pid="${p.id}" data-i="${si}" title="Mark every ${esc(STAGES[si])} step done" aria-label="Mark ${esc(p.name)} ${esc(STAGES[si])} done">${I.tick()}</button>
-      <span style="display:flex;flex-direction:column;gap:4px;min-width:0"><span style="display:flex;align-items:center;gap:7px;min-width:0"><span class="dot" style="width:7px;height:7px;background:${dColor(p.designer)}"></span><a href="#/project/${p.id}" class="clink" style="font-size:13px" title="${esc(p.name)}">${esc(shortName(p.name))}</a></span>
-      <span style="display:flex;gap:5px;flex-wrap:wrap">${afterPills(p, si)}</span></span>
-      <span class="mono" style="font-size:11.5px;align-self:start;padding-top:2px;color:var(--muted)" title="${age === null ? 'Install finish date not recorded' : 'Install finished ' + age + ' days ago'}">${age === null ? '—' : age + 'd'}</span></div>`; }).join('')
-    : `<div class="gempty" style="padding:8px 16px 12px">${si === ST_BACK ? 'No open backorders.' : 'No open warranty replacements.'}</div>`;
+  return list.length ? list.map(p => mrow(p, afterRing(p, si), `data-act="afterDone" data-pid="${p.id}" data-i="${si}"`, '', 'Mark every ' + STAGES[si] + ' step done')).join('')
+    : `<div class="gempty qempty">${si === ST_BACK ? 'No open backorders.' : 'No open warranty replacements.'}</div>`;
 }
 
 /* ============================================================
@@ -2410,7 +2412,7 @@ app.addEventListener('focusin', (e) => { if (e.target.dataset && e.target.datase
    Chrome or Windows). Anything that changes data or moves pages needs Shift, so a stray key does nothing.
    ============================================================ */
 const KB_GO = { D: ['dashboard', 'Dashboard'], T: ['tasklist', 'Tasklist'], S: ['due', 'Due Soon'], P: ['projects', 'Projects'], O: ['operations', 'Operations'], W: ['workflow', 'Workflow'], A: ['archived', 'Archived'] };
-const KB_LIST = [['Shift', 'N', 'New project'], ['', '/', 'Search this page'], ['Shift', 'G', 'then D · T · S · P · O · W · A: go to Dashboard, Tasklist, Due Soon, Projects, Operations, Workflow, Archived'], ['Shift', '[', 'Collapse or expand the sidebar'], ['Shift', '1 · 2 · 3', 'Set the priority of the task under the mouse: Low · Medium · Urgent'], ['Shift', 'Enter', 'Open the project of the task under the mouse'], ['', 'D', 'Mark the selected tasks done (Tasklist, or Due Soon in Select mode)'], ['', 'Esc', 'Close a menu, panel or form'], ['Shift', '?', 'Show this list'], ['Ctrl/⌘', 'Z', 'Undo']];
+const KB_LIST = [['Shift', 'N', 'New project'], ['', '/', 'Search this page'], ['Shift', 'D · T · S · P · O · W · A', 'Go to Dashboard, Tasklist, Due Soon, Projects, Operations, Workflow, Archived'], ['Shift', '[', 'Collapse or expand the sidebar'], ['Shift', '1 · 2 · 3', 'Set the priority of the task under the mouse: Low · Medium · Urgent'], ['Shift', 'Enter', 'Open the project of the task under the mouse'], ['', 'D', 'Mark the selected tasks done (Tasklist, or Due Soon in Select mode)'], ['', 'Esc', 'Close a menu, panel or form'], ['Shift', '?', 'Show this list'], ['Ctrl/⌘', 'Z', 'Undo']];
 document.addEventListener('mouseover', (e) => { const r = e.target.closest && e.target.closest('[data-mk], .step[data-pid][data-k]'); U.hoverRow = r ? (r.dataset.mk || r.dataset.pid + ':' + r.dataset.k) : null; }, true);
 function kbSheet(open) {
   let el = document.getElementById('kbsheet');
@@ -2427,17 +2429,14 @@ document.addEventListener('keydown', (e) => {
   const t = e.target; if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') || t.isContentEditable) return;
   if (U.kbOpen) { if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); kbSheet(false); } return; }
   if (U.np || U.email) return;
-  /* second key of Shift+G */
-  if (U.kbGo) { const k = (e.key || '').toUpperCase(); if (k === 'SHIFT') return; clearTimeout(U.kbGo); U.kbGo = null; if (KB_GO[k]) { e.preventDefault(); if (U.route.page !== KB_GO[k][0]) go('#/' + KB_GO[k][0]); } else if (U.toast && /^Go to/.test(U.toast.text)) { U.toast = null; renderToast(); } return; }
   if (e.key === '/' && !e.shiftKey) { const f = document.querySelector('#f-search, #t-search, #d-search, #a-search'); if (f) { e.preventDefault(); f.focus(); f.select(); } return; }
   if (e.key === '?') { e.preventDefault(); kbSheet(true); return; }
   const code = e.code;
   if (!e.shiftKey && code === 'KeyD' && U.bsel && bulkKeys().length) { e.preventDefault(); bulkDoneAnim(); return; }
   if (!e.shiftKey) return;
   if (code === 'KeyN') { e.preventDefault(); openNewProject(); return; }
-  if (code === 'KeyG') { e.preventDefault(); U.kbGo = setTimeout(() => { U.kbGo = null; }, 1600); kbFlash('Go to… D Dashboard · T Tasklist · S Due Soon · P Projects · O Operations · W Workflow · A Archived'); return; }
+  { const gk = code.startsWith('Key') ? code.slice(3) : ''; if (KB_GO[gk]) { e.preventDefault(); if (U.route.page !== KB_GO[gk][0]) go('#/' + KB_GO[gk][0]); return; } }
   if (code === 'BracketLeft') { e.preventDefault(); U.collapsed = !U.collapsed; lsSet(LS.side, U.collapsed); render(); setTimeout(fitSideProjects, 360); return; }
-  if (code === 'KeyD' && U.bsel && bulkKeys().length) { e.preventDefault(); bulkDoneAnim(); return; }
   const pri = { Digit1: 'LOW', Digit2: 'MEDIUM', Digit3: 'URGENT' }[code];
   if (pri || code === 'Enter') {
     e.preventDefault();
