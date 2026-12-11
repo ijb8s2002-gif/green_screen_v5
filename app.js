@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.7.10';
+const APP_VERSION = '5.7.11';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -723,6 +723,16 @@ function fitSideProjects() {
   const wrap = box.parentElement; const items = [...box.querySelectorAll(':scope > .proj')];
   items.forEach(el => el.classList.remove('cut'));
   const limit = wrap.getBoundingClientRect().bottom;
+  /* v5.7.11: the count is always worked out at the expanded row height, so collapsing or expanding the
+     sidebar never adds or drops a project (collapsed dots are shorter and would otherwise fit more) */
+  const side = box.closest('.side'); const railed = side && side.classList.contains('collapsed');
+  if (!railed && items.length > 1) { const r0 = items[0].getBoundingClientRect(); const h = items[1].getBoundingClientRect().top - r0.top; if (h > 20) { U.sideRow = [h, r0.height, r0.top]; lsSet('gs5:sideRow', U.sideRow); } }
+  if (!U.sideRow) { try { U.sideRow = JSON.parse(localStorage.getItem('gs5:sideRow') || 'null'); } catch (e) {} }
+  if (railed && U.sideRow && items.length) {
+    const [rowH, itemH, top0] = U.sideRow; /* the expanded layout: row pitch, row height, first row's top */
+    const n = Math.max(0, Math.floor((limit - top0 - itemH + 0.5) / rowH) + 1);
+    items.forEach((el, i) => { if (i >= n) el.classList.add('cut'); }); return;
+  }
   let cut = false;
   items.forEach(el => { if (!cut && el.getBoundingClientRect().bottom > limit + 0.5) cut = true; if (cut) el.classList.add('cut'); });
 }
