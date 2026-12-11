@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.7.2';
+const APP_VERSION = '5.7.4';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -461,20 +461,28 @@ function historyHtml(p) {
 function bulkKeys() { return Object.keys((U.bsel || {}).set || {}).filter(mk => { const [pid, k] = mk.split(':'); const p = S.projects[pid]; return p && getItem(p, k); }); }
 function bulkBar() {
   if (!U.bsel) return '';
-  const ks = bulkKeys(); const n = ks.length; const m = U.menu; const om = (kind) => m && m.kind === kind && m.key === 'bulk';
+  const ks = bulkKeys(); const n = ks.length;
+  const appear = !U.bsel.perm && !U.bbarShown; U.bbarShown = true; /* the Tasklist bar is always there, so it never slides */ const m = U.menu; const om = (kind) => m && m.kind === kind && m.key === 'bulk';
   const bars = (lv) => `<span class="bars lv-${lv}"><i class="on"></i><i class="${lv !== 'LOW' ? 'on' : ''}"></i><i class="${lv === 'URGENT' ? 'on' : ''}"></i></span>`;
   const pm = om('bpri') ? `<div class="smenu${U.menuFresh ? ' pop-in' : ''}" role="menu" style="min-width:170px">${LEVELS.map(lv => `<button class="mi" data-act="bulkPri" data-v="${lv}">${bars(lv)}${PL[lv]}</button>`).join('')}</div>` : '';
   const sm = om('bst') ? `<div class="smenu${U.menuFresh ? ' pop-in' : ''}" role="menu" style="min-width:150px">${STATUSES.map(st => `<button class="mi" data-act="bulkSt" data-v="${st}"><span class="chip chip-${SK[st]}"><span class="ico ico-${SK[st]}"></span>${st}</span></button>`).join('')}</div>` : '';
   const dm = om('bdue') ? `<div class="smenu${U.menuFresh ? ' pop-in' : ''}" role="menu" style="min-width:210px"><div class="mhead">Target date</div>${quickDates().map(q => `<button class="mi" data-act="bulkDue" data-v="${q.iso}">${q.label}<span class="hint">${q.hint}</span></button>`).join('')}${calBlock('', 'data-act="bulkDue"')}<button class="mi danger" data-act="bulkDue" data-v="">Clear date</button></div>` : '';
   const btn = (kind, label, menu) => `<span style="position:relative"><button class="btn press" data-act="menu" data-kind="${kind}" data-key="bulk" ${n ? '' : 'disabled'} aria-haspopup="menu">${label}${I.down}</button>${menu}</span>`;
-  return `<div class="bulkbar" role="toolbar" aria-label="Change selected tasks">
-    <b class="mono">${n}</b><span class="bbl">${n === 1 ? 'task' : 'tasks'} selected</span>
+  return `<div class="bulkbar${appear ? ' appear' : ''}" role="toolbar" aria-label="Change selected tasks">
+    ${n ? `<b class="mono">${n}</b><span class="bbl">${n === 1 ? 'task' : 'tasks'} selected</span>` : `<span class="bbl">Tick tasks to change several at once</span>`}
     <button class="btn plain press" data-act="bulkAll">Select all</button>${n ? `<button class="btn plain press" data-act="bulkNone">Clear</button>` : ''}
     <span style="flex:1"></span>
     ${btn('bpri', 'Priority', pm)}${btn('bst', 'Status', sm)}${btn('bdue', 'Date', dm)}
-    <button class="btn pri press" data-act="bulkDone" ${n ? '' : 'disabled'}>${I.tick(13, 'currentColor')}Mark done</button>
-    <button class="ibtn press" data-act="bselToggle" title="Done selecting" aria-label="Done selecting">${I.x(15)}</button>
+    <button class="btn pri press" data-act="bulkDone" ${n ? '' : 'disabled'} title="Mark done · press D">${I.tick(13, 'currentColor')}Mark done<span class="kbd">D</span></button>
+    ${U.bsel.perm ? '' : `<button class="ibtn press" data-act="bselToggle" title="Done selecting" aria-label="Done selecting">${I.x(15)}</button>`}
   </div>`;
+}
+function bulkDoneAnim() {
+  const ks = bulkKeys(); if (!ks.length) return;
+  U.menu = null;
+  const go = () => { ks.forEach(mk => { delete U.tleave[mk]; }); bulkApply(() => ({ s: 'Done', doneAt: todayISO() }), 'marked done'); if (U.bsel) U.bsel.set = {}; render(); };
+  if (!motionOK()) return go();
+  ks.forEach(mk => { U.tleave[mk] = 'Done'; }); render(); setTimeout(go, 620);
 }
 function bulkApply(patchFn, label) {
   const ks = bulkKeys(); if (!ks.length) return;
@@ -483,84 +491,41 @@ function bulkApply(patchFn, label) {
   mutateMany(Object.keys(by), p => by[p.id].forEach(k => setItem(p, k, patchFn(getItem(p, k)))), (ks.length === 1 ? '1 task' : ks.length + ' tasks') + ' · ' + label);
   render();
 }
-/* ---------- Friday summary email (Settings) ----------
-   The email itself is sent by a small Google Apps Script (free) that reads the same data every Friday
-   around 1:30pm. The app holds the address, previews the email, and hands over the script to paste. */
-function weeklyCard() {
-  const em = S.settings.weeklyEmail || '';
-  return `<section class="card scard rise" style="animation-delay:140ms"><h2>Friday summary email</h2><p class="sub">Every Friday around 1:30 pm: what got done this week, what’s in progress, and what’s coming up next week.</p>
-    <div class="rowline"><span><span style="display:block;font-size:13.5px;font-weight:500">Send to</span><span style="font-size:12.5px;color:var(--muted)">Your work email. Press Enter to save.</span></span><input class="sinput" type="email" value="${esc(em)}" placeholder="you@company.com" data-scommit="wemail" autocomplete="email" style="width:260px"></div>
-    <div class="rowline"><span><span style="display:block;font-size:13.5px;font-weight:500">This week’s email</span><span style="font-size:12.5px;color:var(--muted)">Exactly what would go out if it were Friday now.</span></span><button class="btn press" data-act="weeklyPreview">${U.wprev ? 'Hide preview' : 'Preview'}</button></div>
-    ${U.wprev ? `<div class="wprev"><div class="wsubj"><span>Subject</span>${esc(U.wprev.subject)}</div><iframe title="Email preview" class="wframe" srcdoc="${esc(U.wprev.html)}"></iframe></div>` : ''}
-    <div class="rowline" style="align-items:flex-start"><span><span style="display:block;font-size:13.5px;font-weight:500">One-time setup (about 5 minutes)</span>
-      <ol class="wsteps"><li>Click <b>Copy setup script</b>.</li><li>Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> signed in with the Google account that owns Green Screen’s Firebase project, and make a new project.</li><li>Select everything in the editor, paste, and save (name it “Green Screen Friday email”).</li><li>Pick <b>setup</b> in the function menu at the top and press <b>Run</b>. Approve the permission prompts (it asks to send email as you and connect to Green Screen).</li><li>A first email arrives right away. After that it comes every Friday around 1:30 pm on its own.</li></ol>
-      <span style="font-size:12px;color:var(--muted)">Changing the address here takes effect next Friday, no need to redo setup. To stop it, delete the project at script.google.com.</span></span>
-      <button class="btn pri press" data-act="weeklyScript" ${em ? '' : 'disabled title="Add your email first"'}>${U.wcopied ? I.tick(13, 'currentColor') + 'Copied' : 'Copy setup script'}</button></div>
-  </section>`;
+/* ---------- Folder hover preview (Projects page, Recently edited): the open steps in the current stage, by priority ---------- */
+const PRI_RANK = { URGENT: 0, MEDIUM: 1, LOW: 2 };
+function folderPeekHtml(p) {
+  const items = projItems(p); const cs = curStage(p, items);
+  const open = items.filter(x => x.stage === cs && !x.optional && !isClosed(x.st.s))
+    .sort((a, b) => (PRI_RANK[a.st.p] ?? 2) - (PRI_RANK[b.st.p] ?? 2) || (a.st.due || '9').localeCompare(b.st.due || '9'));
+  const bars = (lv) => `<span class="bars lv-${lv}"><i class="on"></i><i class="${lv !== 'LOW' ? 'on' : ''}"></i><i class="${lv === 'URGENT' ? 'on' : ''}"></i></span>`;
+  const cnt = { URGENT: 0, MEDIUM: 0, LOW: 0 }; open.forEach(x => { cnt[x.st.p || 'LOW'] = (cnt[x.st.p || 'LOW'] || 0) + 1; });
+  const rows = open.slice(0, 9).map(x => { const late = x.st.due && daysFrom(x.st.due) < 0; return `<div class="fprow"><span class="fpp lv-bg-${x.st.p || 'LOW'}">${bars(x.st.p || 'LOW')}</span><span class="fpt">${esc(x.title)}</span>${x.st.due ? `<span class="fpd${late ? ' late' : ''}">${dueLabel(x.st.due)}</span>` : ''}</div>`; }).join('');
+  return `<div class="fphead"><span>${esc(STAGES[cs])}</span><span class="fpc">${open.length ? open.length + ' open' : 'nothing open'}</span></div>
+    ${open.length ? `<div class="fpsum">${['URGENT', 'MEDIUM', 'LOW'].filter(l => cnt[l]).map(l => `<span class="lv-bg-${l}">${bars(l)}${cnt[l]} ${PL[l].toLowerCase()}</span>`).join('')}</div>${rows}${open.length > 9 ? `<div class="fpmore">+ ${open.length - 9} more</div>` : ''}` : '<div class="fpmore">Every required step in this stage is done.</div>'}`;
 }
-async function weeklyBuild() { const mod = await import('./weekly.js?v=' + APP_VERSION); return mod.buildWeekly(S.projects, S.workflow, S.settings, new Date()); }
-async function weeklyScript() {
-  const src = await (await fetch('./weekly.js?v=' + APP_VERSION)).text();
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago';
-  const code = `/* Green Screen — Friday summary email (v${APP_VERSION})
-   Run "setup" once. It schedules sendWeekly() every Friday around 1:30 pm (${tz}) and sends one now.
-   It signs in to Green Screen's Firebase the same way the app does, reads your projects, and emails
-   the summary to the address in Green Screen → Settings → Friday summary email. */
-const API_KEY = '${FIREBASE_CONFIG.apiKey}';
-const PROJECT = '${FIREBASE_CONFIG.projectId}';
-const TZ = '${tz}';
-const REF = { Referer: '${location.origin}/' }; /* in case the Firebase key only accepts the app's own site */
-
-function setup() {
-  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('sendWeekly').timeBased().onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(13).nearMinute(30).inTimezone(TZ).create();
-  sendWeekly();
+function folderPeekShow(el) {
+  const p = S.projects[el.dataset.id]; if (!p || p.archived || U.menu) return;
+  let tip = document.getElementById('fpeek'); const root = document.querySelector('.gs-root') || document.body;
+  if (!tip) { tip = document.createElement('div'); tip.id = 'fpeek'; tip.setAttribute('role', 'tooltip'); root.appendChild(tip); }
+  tip.innerHTML = folderPeekHtml(p); tip.classList.remove('on');
+  const r = el.getBoundingClientRect(); const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let left = r.right + 10; if (left + w > vw - 8) left = r.left - w - 10; if (left < 8) left = Math.max(8, Math.min(r.left, vw - w - 8));
+  let top = Math.max(8, Math.min(r.top - 4, vh - h - 8));
+  tip.style.left = Math.round(left) + 'px'; tip.style.top = Math.round(top) + 'px';
+  requestAnimationFrame(() => tip.classList.add('on'));
 }
-
-function sendWeekly() {
-  const tok = token_();
-  const projects = {}; let page = '';
-  do {
-    const j = get_('gs5_projects?pageSize=300' + (page ? '&pageToken=' + page : ''), tok);
-    (j.documents || []).forEach(d => { projects[d.name.split('/').pop()] = obj_(d.fields || {}); });
-    page = j.nextPageToken || '';
-  } while (page);
-  const wf = obj_(get_('gs5_meta/workflow', tok).fields || {}).v || [];
-  const st = obj_(get_('gs5_meta/settings', tok).fields || {}).v || {};
-  if (!st.weeklyEmail) throw new Error('Add your email in Green Screen → Settings → Friday summary email');
-  const p = Utilities.formatDate(new Date(), TZ, 'yyyy,M,d,H,m').split(',').map(Number);
-  const w = buildWeekly(projects, wf, st, new Date(p[0], p[1] - 1, p[2], p[3], p[4]));
-  MailApp.sendEmail({ to: st.weeklyEmail, subject: w.subject, htmlBody: w.html, name: 'Green Screen' });
-}
-
-function token_() {
-  const props = PropertiesService.getScriptProperties();
-  const rt = props.getProperty('rt');
-  if (rt) {
-    const r = UrlFetchApp.fetch('https://securetoken.googleapis.com/v1/token?key=' + API_KEY, { method: 'post', headers: REF, payload: { grant_type: 'refresh_token', refresh_token: rt }, muteHttpExceptions: true });
-    if (r.getResponseCode() === 200) { const j = JSON.parse(r.getContentText()); props.setProperty('rt', j.refresh_token); return j.id_token; }
-  }
-  const r = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + API_KEY, { method: 'post', headers: REF, contentType: 'application/json', payload: JSON.stringify({ returnSecureToken: true }) });
-  const j = JSON.parse(r.getContentText()); props.setProperty('rt', j.refreshToken); return j.idToken;
-}
-function get_(path, tok) {
-  const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/' + path, { headers: Object.assign({ Authorization: 'Bearer ' + tok }, REF), muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) throw new Error('Firestore ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300));
-  return JSON.parse(r.getContentText());
-}
-function val_(v) {
-  if ('stringValue' in v) return v.stringValue; if ('integerValue' in v) return Number(v.integerValue); if ('doubleValue' in v) return v.doubleValue;
-  if ('booleanValue' in v) return v.booleanValue; if ('nullValue' in v) return null; if ('timestampValue' in v) return v.timestampValue;
-  if ('arrayValue' in v) return (v.arrayValue.values || []).map(val_); if ('mapValue' in v) return obj_(v.mapValue.fields || {}); return null;
-}
-function obj_(f) { const o = {}; Object.keys(f).forEach(k => { o[k] = val_(f[k]); }); return o; }
-
-${src.replace(/^export\s+/m, '')}`;
-  try { await navigator.clipboard.writeText(code); }
-  catch (e) { const ta = document.createElement('textarea'); ta.value = code; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
-  U.wcopied = true; render(); showToast('Setup script copied · paste it at script.google.com', false);
-  setTimeout(() => { U.wcopied = false; render(); }, 4000);
-  return code;
+function folderPeekHide() { clearTimeout(U.peekT); const t = document.getElementById('fpeek'); if (t) t.classList.remove('on'); U.peekId = null; }
+if (window.matchMedia && matchMedia('(hover: hover)').matches) {
+  document.addEventListener('mouseover', (e) => {
+    const f = e.target.closest && e.target.closest('.folder[data-id]');
+    if (!f) { if (U.peekId) folderPeekHide(); return; }
+    if (U.peekId === f.dataset.id) return;
+    folderPeekHide(); U.peekId = f.dataset.id; U.peekT = setTimeout(() => { if (U.peekId === f.dataset.id && f.isConnected) folderPeekShow(f); }, 280);
+  });
+  document.addEventListener('mousedown', folderPeekHide, true);
+  window.addEventListener('scroll', folderPeekHide, true);
+  window.addEventListener('hashchange', folderPeekHide);
 }
 function archivePrompt(pid, label) {
   const p = S.projects[pid]; if (!p) return;
@@ -670,10 +635,11 @@ function placeAt(f) {
   const w = m.offsetWidth, h = m.offsetHeight;
   let left = f.alignLeft ? r.left : r.right - w;
   left = Math.max(pad, Math.min(left, vw - w - pad));
-  const below = vh - r.bottom - gap - pad, above = r.top - gap - pad;
+  const bar = f.anchor.closest && f.anchor.closest('.bulkbar'); const vr = bar ? bar.getBoundingClientRect() : r; /* bar menus sit clear of the bar */
+  const below = vh - vr.bottom - gap - pad, above = vr.top - gap - pad;
   let top, up = false;
-  if (h <= below || below >= above) { top = r.bottom + gap; if (h > below) m.style.maxHeight = Math.max(120, below) + 'px'; }
-  else { up = true; top = Math.max(pad, r.top - gap - h); if (h > above) m.style.maxHeight = above + 'px'; }
+  if (h <= below || below >= above) { top = vr.bottom + gap; if (h > below) m.style.maxHeight = Math.max(120, below) + 'px'; }
+  else { up = true; top = Math.max(pad, vr.top - gap - h); if (h > above) m.style.maxHeight = above + 'px'; }
   m.classList.toggle('up', up);
   m.style.left = Math.round(left) + 'px'; m.style.top = Math.round(top) + 'px';
 }
@@ -1240,6 +1206,7 @@ function taskSorter() {
   return sorts[U.tsort] || byDue;
 }
 function pageTasklist() {
+  if (!U.bsel) U.bsel = { set: {}, perm: true };
   const q = (U.tsearch || '').trim().toLowerCase();
   const rows = openSteps(r => !r.upcoming && dselOK(r.p) && (!q || (q.startsWith('#') ? tagHit(r.p, q) : (r.p.name + ' ' + r.x.title + ' ' + STAGES[r.x.stage] + ' ' + (r.p.po || '')).toLowerCase().includes(q) || tagHit(r.p, q))))
     .concat(Object.keys(U.tleave).map(mk => { const [pid, k] = mk.split(':'); const p = S.projects[pid]; const x = p && getItem(p, k); return p && x && isClosed(x.st.s) ? { p, x, cs: curStage(p), upcoming: false } : null; }).filter(Boolean));
@@ -1249,7 +1216,6 @@ function pageTasklist() {
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
       <label><span class="sr">Search tasks</span><input id="t-search" class="search" placeholder="Search tasks, projects or #tag" value="${esc(U.tsearch || '')}" data-input="tsearch" autocomplete="off"></label>
       ${sortPicker('tsort', U.tsort || 'due', TSORTS)}
-      <button class="sel selbtn statbtn press${U.bsel ? ' on' : ''}" data-act="bselToggle" aria-pressed="${!!U.bsel}" title="Select several tasks to change at once">${svg(14, '<rect x="4" y="4" width="16" height="16" rx="3"></rect><path d="M9 12l2 2 4-4"></path>', 2)}Select</button>
       <button class="sel selbtn press statbtn${U.stats ? ' on' : ''}" data-act="stats" aria-expanded="${!!U.stats}" title="Recent activity">${svg(14, '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path>', 2)}Stats</button>
       <button class="btn pri press" data-act="newProject">${I.plus}New project</button>
     </div></div>
@@ -1571,25 +1537,20 @@ function opsCalendar(now, upcoming) {
   const chip = (p, iso) => {
     const isNow = now.includes(p); const open = m && m.kind === 'idate' && m.key === p.id && U.calChip === p.id;
     const crew = p.crew ? p.crew.split(' ')[0] : '';
-    return `<span class="cchipw"><button class="cchip press${isNow ? ' now' : ''}${U.ccClash && U.ccClash[p.id] ? ' clash' : ''}" draggable="true" data-cdrag="${p.id}" data-act="calChip" data-pid="${p.id}" title="${esc(p.name)}${p.crew ? ' · ' + esc(p.crew) : ' · no crew leader'}${isNow ? ' · installing now' : ''} — tap to change the date, or drag to another day"><i style="background:${dColor(p.designer)}"></i><b>${esc(shortName(p.name))}</b>${crew ? `<span>${esc(crew)}</span>` : ''}</button>${open ? idateMenu(p, isNow) : ''}</span>`;
+    return `<span class="cchipw"><button class="cchip press${isNow ? ' now' : ''}" draggable="true" data-cdrag="${p.id}" data-act="calChip" data-pid="${p.id}" title="${esc(p.name)}${p.crew ? ' · ' + esc(p.crew) : ' · no crew leader'}${isNow ? ' · installing now' : ''} — tap to change the date, or drag to another day"><i style="background:${dColor(p.designer)}"></i><b>${esc(shortName(p.name))}</b>${crew ? `<span>${esc(crew)}</span>` : ''}</button>${open ? idateMenu(p, isNow) : ''}</span>`;
   };
-  /* crews booked on two jobs in the same Mon–Sun week */
-  U.ccClash = {}; const clashWeeks = {};
-  jobs.filter(p => p.installDate && p.crew).forEach(p => { const d = parseISO(p.installDate); const wk = new Date(d); wk.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const key = isoOf(wk) + '|' + p.crew; (clashWeeks[key] = clashWeeks[key] || []).push(p); });
-  const weekNotes = {};
-  Object.entries(clashWeeks).forEach(([key, ps]) => { if (ps.length < 2) return; const [wk, crew] = key.split('|'); ps.forEach(p => { U.ccClash[p.id] = true; }); (weekNotes[wk] = weekNotes[wk] || []).push(`${esc(crew.split(' ')[0])} has ${ps.length} jobs: ${ps.map(p => esc(shortName(p.name))).join(', ')}`); });
   let weeks = '';
   const d = new Date(start);
   for (let w = 0; w < 6; w++) {
     if (w > 3 && d.getMonth() !== mo) break;
-    const wkIso = isoOf(d); let cells = '';
+    let cells = '';
     for (let i = 0; i < 7; i++) {
       const iso = isoOf(d); const out = d.getMonth() !== mo; const we = i >= 5;
       const list = (byDay[iso] || []).sort((a, b) => (a.crew || '').localeCompare(b.crew || ''));
       cells += `<div class="ocday${out ? ' out' : ''}${we ? ' we' : ''}${iso === tIso ? ' today' : ''}${U.cdrop === iso ? ' drop' : ''}" data-cdrop="${iso}"><span class="ocnum">${d.getDate() === 1 ? MO[d.getMonth()] + ' ' : ''}${d.getDate()}</span>${list.map(p => chip(p, iso)).join('')}</div>`;
       d.setDate(d.getDate() + 1);
     }
-    weeks += `<div class="ocweek">${cells}</div>${weekNotes[wkIso] ? `<div class="cwarn">${svg(13, '<path d="M12 4l9 16H3z"></path><path d="M12 10v4M12 17v.5"></path>', 2)} Same crew twice this week · ${weekNotes[wkIso].join(' · ')}</div>` : ''}`;
+    weeks += `<div class="ocweek">${cells}</div>`;
   }
   const label = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][mo] + ' ' + y;
   return `<section class="card dcard rise ocal" style="animation-delay:60ms">
@@ -1599,7 +1560,7 @@ function opsCalendar(now, upcoming) {
       <button class="ibtn press" data-act="ocalNav" data-v="1" aria-label="Next month">${svg(15, '<path d="M9 6l6 6-6 6"></path>', 2)}</button>
       <button class="btn press" data-act="ocalNav" data-v="0" style="font-size:12.5px;padding:5px 10px">Today</button></div>
     <div class="ocgrid"><div class="ocweek ochead">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<span>${x}</span>`).join('')}</div>${weeks}</div>
-    <div class="clegend"><span><i class="lg-now"></i>Installing now</span><span><i class="lg-up"></i>Upcoming</span><span><i class="lg-clash"></i>Crew booked twice that week</span><span style="color:var(--muted)">Tap a job to change its date · drag it to another day</span></div>
+    <div class="clegend"><span><i class="lg-now"></i>Installing now</span><span><i class="lg-up"></i>Upcoming</span><span style="color:var(--muted)">Tap a job to change its date · drag it to another day</span></div>
     ${unsched.length ? `<div class="cuns"><div class="olabel">Not scheduled · ${unsched.length}</div><div class="cunsl">${unsched.map(p => chip(p, '')).join('')}</div></div>` : ''}
   </section>`;
 }
@@ -2196,7 +2157,6 @@ function pageSettings() {
   <section class="card scard rise" style="animation-delay:120ms"><h2>Workflow &amp; archive</h2><p class="sub">The step template every project uses, and how long archived projects are kept.</p>
     <div class="rowline"><span><span style="display:block;font-size:13.5px;font-weight:500">Workflow template</span><span style="font-size:12.5px;color:var(--muted)">${S.workflow.length} steps across 7 stages.</span></span><button class="btn press" data-act="navx" data-v="#/workflow">${I.flow}Edit workflow ›</button></div>
     <div class="rowline"><span><span style="display:block;font-size:13.5px;font-weight:500">Auto-delete archived projects</span><span style="font-size:12.5px;color:var(--muted)">Keeps the archive tidy. Pinned projects are always kept.</span></span>${dpick(ret, [[7, 'After 7 days'], [14, 'After 14 days'], [30, 'After 30 days'], [0, 'Never']], 'data-change="retention"', { label: 'Auto-delete archived projects' })}</div></section>
-  ${weeklyCard()}
   <section class="card scard rise" style="animation-delay:160ms"><h2>Data &amp; backup</h2><p class="sub">Everything saves automatically and stays in sync across your devices.</p>
     <div class="rowline"><span style="display:flex;align-items:center;gap:10px"><span class="syncind sync-${S.sync.state}" style="margin:0;padding:0;pointer-events:none"><span class="sdot"></span></span><span><span style="display:block;font-size:13.5px;font-weight:500">${esc(a)}${b ? ' · ' + esc(b) : ''}</span><span style="font-size:12.5px;color:var(--muted)">${esc(syncText()[2])}</span></span></span></div>
     <div class="rowline"><span><span style="display:block;font-size:13.5px;font-weight:500">Works offline</span><span style="font-size:12.5px;color:var(--muted)">Changes made without a connection are kept on this device and sent as soon as you’re back online. Other devices update live.</span></span><span class="mono" style="font-size:12px;color:var(--muted);flex:none">${np} ${np === 1 ? 'project' : 'projects'} · ${na} archived</span></div>
@@ -2444,7 +2404,7 @@ app.addEventListener('focusin', (e) => { if (e.target.dataset && e.target.datase
    Chrome or Windows). Anything that changes data or moves pages needs Shift, so a stray key does nothing.
    ============================================================ */
 const KB_GO = { D: ['dashboard', 'Dashboard'], T: ['tasklist', 'Tasklist'], S: ['due', 'Due Soon'], P: ['projects', 'Projects'], O: ['operations', 'Operations'], W: ['workflow', 'Workflow'], A: ['archived', 'Archived'] };
-const KB_LIST = [['Shift', 'N', 'New project'], ['', '/', 'Search this page'], ['Shift', 'G', 'then D · T · S · P · O · W · A: go to Dashboard, Tasklist, Due Soon, Projects, Operations, Workflow, Archived'], ['Shift', '[', 'Collapse or expand the sidebar'], ['Shift', '1 · 2 · 3', 'Set the priority of the task under the mouse: Low · Medium · Urgent'], ['Shift', 'Enter', 'Open the project of the task under the mouse'], ['', 'Esc', 'Close a menu, panel or form'], ['Shift', '?', 'Show this list'], ['Ctrl/⌘', 'Z', 'Undo']];
+const KB_LIST = [['Shift', 'N', 'New project'], ['', '/', 'Search this page'], ['Shift', 'G', 'then D · T · S · P · O · W · A: go to Dashboard, Tasklist, Due Soon, Projects, Operations, Workflow, Archived'], ['Shift', '[', 'Collapse or expand the sidebar'], ['Shift', '1 · 2 · 3', 'Set the priority of the task under the mouse: Low · Medium · Urgent'], ['Shift', 'Enter', 'Open the project of the task under the mouse'], ['', 'D', 'Mark the selected tasks done (Tasklist, or Due Soon in Select mode)'], ['', 'Esc', 'Close a menu, panel or form'], ['Shift', '?', 'Show this list'], ['Ctrl/⌘', 'Z', 'Undo']];
 document.addEventListener('mouseover', (e) => { const r = e.target.closest && e.target.closest('[data-mk], .step[data-pid][data-k]'); U.hoverRow = r ? (r.dataset.mk || r.dataset.pid + ':' + r.dataset.k) : null; }, true);
 function kbSheet(open) {
   let el = document.getElementById('kbsheet');
@@ -2465,11 +2425,13 @@ document.addEventListener('keydown', (e) => {
   if (U.kbGo) { const k = (e.key || '').toUpperCase(); if (k === 'SHIFT') return; clearTimeout(U.kbGo); U.kbGo = null; if (KB_GO[k]) { e.preventDefault(); if (U.route.page !== KB_GO[k][0]) go('#/' + KB_GO[k][0]); } else if (U.toast && /^Go to/.test(U.toast.text)) { U.toast = null; renderToast(); } return; }
   if (e.key === '/' && !e.shiftKey) { const f = document.querySelector('#f-search, #t-search, #d-search, #a-search'); if (f) { e.preventDefault(); f.focus(); f.select(); } return; }
   if (e.key === '?') { e.preventDefault(); kbSheet(true); return; }
-  if (!e.shiftKey) return;
   const code = e.code;
+  if (!e.shiftKey && code === 'KeyD' && U.bsel && bulkKeys().length) { e.preventDefault(); bulkDoneAnim(); return; }
+  if (!e.shiftKey) return;
   if (code === 'KeyN') { e.preventDefault(); openNewProject(); return; }
   if (code === 'KeyG') { e.preventDefault(); U.kbGo = setTimeout(() => { U.kbGo = null; }, 1600); kbFlash('Go to… D Dashboard · T Tasklist · S Due Soon · P Projects · O Operations · W Workflow · A Archived'); return; }
   if (code === 'BracketLeft') { e.preventDefault(); U.collapsed = !U.collapsed; lsSet(LS.side, U.collapsed); render(); setTimeout(fitSideProjects, 360); return; }
+  if (code === 'KeyD' && U.bsel && bulkKeys().length) { e.preventDefault(); bulkDoneAnim(); return; }
   const pri = { Digit1: 'LOW', Digit2: 'MEDIUM', Digit3: 'URGENT' }[code];
   if (pri || code === 'Enter') {
     e.preventDefault();
@@ -2532,7 +2494,7 @@ document.addEventListener('keydown', (e) => {
   if (t.classList && t.classList.contains('folder') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openFolder(t); return; }
   if (t.classList && t.classList.contains('shead') && (e.key === 'Enter' || e.key === ' ') && t === e.target) { e.preventDefault(); if (t.dataset.act === 'wstage') t.click(); else toggleStage(Number(t.dataset.i)); return; }
   if (!inField && (e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); doUndo(); }
-  if (!inField && e.key === 'Escape' && U.bsel && !U.menu) { e.preventDefault(); U.bsel = null; render(); }
+  if (!inField && e.key === 'Escape' && U.bsel && !U.menu) { e.preventDefault(); if (U.bsel.perm) { if (bulkKeys().length) { U.bsel.set = {}; render(); } } else { U.bsel = null; render(); } }
 });
 
 document.addEventListener('input', (e) => {
@@ -2617,7 +2579,6 @@ app.addEventListener('dragend', () => { U.wdrag = null; U.cdrag = null; document
 function settingsCommit(el) {
   const v = el.value.trim();
   if (el.dataset.scommit === 'dname') { const d = designer(el.dataset.id); if (!v) { el.value = d.name; return; } if (v === d.name) return; settingsChange(st => { st.designers.find(x => x.id === d.id).name = v; }, 'Renamed to ' + v); }
-  if (el.dataset.scommit === 'wemail') { if (v === (S.settings.weeklyEmail || '')) return; if (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { el.classList.add('err'); showToast('That doesn’t look like an email address', false); return; } el.classList.remove('err'); settingsChange(st => { st.weeklyEmail = v; }, v ? 'Friday summary will go to ' + v : 'Friday summary email removed'); return; }
   if (el.dataset.scommit === 'tag') { const old = tagLib()[Number(el.dataset.i)]; if (!tagRename(old, v)) el.value = old; return; }
   if (el.dataset.scommit === 'crew') {
     const i = Number(el.dataset.i); const old = S.settings.crews[i]; if (!v) { el.value = old; return; } if (v === old) return;
@@ -2721,8 +2682,6 @@ document.addEventListener('click', (e) => {
     case 'hist': toggleHist(); break;
     case 'bkNow': cloudBackup(true); break;
     case 'bkRestore': cloudRestore(v); break;
-    case 'weeklyPreview': if (U.wprev) { U.wprev = null; render(); } else weeklyBuild().then(w => { U.wprev = w; render(); }).catch(e => showToast('Preview failed: ' + e.message, false)); break;
-    case 'weeklyScript': weeklyScript().catch(e => showToast('Couldn’t copy the script: ' + e.message, false)); break;
     case 'opsView': U.opsView = v; lsSet('gs5:opsView', v); U.menu = null; render(); break;
     case 'ocalNav': { const t = today0(); const cur = U.ocal || { y: t.getFullYear(), m: t.getMonth() }; if (v === '0') U.ocal = null; else { const nd = new Date(cur.y, cur.m + Number(v), 1); U.ocal = { y: nd.getFullYear(), m: nd.getMonth() }; } U.menu = null; render(); break; }
     case 'calChip': { const pid = a.dataset.pid; const open = U.menu && U.menu.kind === 'idate' && U.menu.key === pid; U.menu = open ? null : { kind: 'idate', key: pid }; U.calChip = open ? null : pid; U.cal = null; U.calOpen = false; U.menuFresh = !open; render(); U.menuFresh = false; break; }
@@ -2733,7 +2692,7 @@ document.addEventListener('click', (e) => {
     case 'bulkPri': bulkApply(() => ({ p: v }), PL[v] + ' priority'); break;
     case 'bulkSt': bulkApply(() => ({ s: v, doneAt: v === 'Done' ? todayISO() : '' }), v === 'Done' ? 'marked done' : v === 'N/A' ? 'marked N/A' : v); if (v === 'Done' || v === 'N/A') { U.bsel.set = {}; render(); } break;
     case 'bulkDue': bulkApply(() => ({ due: v, dis: false }), v ? 'target date ' + fmtDay(v) : 'target date cleared'); break;
-    case 'bulkDone': bulkApply(() => ({ s: 'Done', doneAt: todayISO() }), 'marked done'); U.bsel.set = {}; render(); break;
+    case 'bulkDone': bulkDoneAnim(); break;
     case 'wautoN': { const w = S.workflow.find(x => x.id === a.dataset.wid); const n = Math.max(1, Math.min(60, ((w && w.auto && w.auto.n) || 3) + Number(v))); wfAuto(a.dataset.wid, { n }, null); break; }
     case 'wautoFrom': { const wid = a.dataset.wid; const w = S.workflow.find(x => x.id === wid); if (!w) break; const i = S.workflow.indexOf(w); const n = (w.auto && w.auto.n) || 3; const src = v === 'prev' ? S.workflow[i - 1] : S.workflow.find(x => x.id === v); U.menu = null; wfAuto(wid, { from: v, n }, '“' + w.title + '” due ' + n + ' business day' + (n === 1 ? '' : 's') + ' after “' + (src ? src.title : '?') + '”'); render(); break; }
     case 'wautoOff': U.menu = null; wfAuto(a.dataset.wid, null, 'Auto date turned off'); render(); break;
@@ -2887,4 +2846,4 @@ initCloud();
 if (LOCAL_ONLY) { setTimeout(purgeArchive, 800); setTimeout(runMigrations, 400); }
 maybeOpenEmailFromRoute();
 setTimeout(dailyAttention, 3500);
-window.GS = { S, U, render, putProject, putMeta, weeklyScript, weeklyBuild, cloudBackup, autoBackup, version: APP_VERSION };
+window.GS = { S, U, render, putProject, putMeta, cloudBackup, autoBackup, version: APP_VERSION };
