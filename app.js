@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.7.12';
+const APP_VERSION = '5.7.13';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -1516,9 +1516,9 @@ function pageOperations() {
   const { proc, now, upcoming } = opsParts();
   const procAll = proc.concat(Object.keys(U.oleave).map(id => S.projects[id]).filter(p => p && !proc.includes(p)));
   const sched = upcoming.filter(p => p.installDate).length;
-  const head = `<div class="phead"><div><div class="eyebrow">Finalize &amp; Process · Project Install · Backorders · Warranty</div><h1>Operations</h1></div>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:10px"><div class="segctl" role="group" aria-label="Install schedule view"><button class="press${U.opsView !== 'cal' ? ' on' : ''}" data-act="opsView" data-v="list" aria-pressed="${U.opsView !== 'cal'}">List</button><button class="press${U.opsView === 'cal' ? ' on' : ''}" data-act="opsView" data-v="cal" aria-pressed="${U.opsView === 'cal'}">Calendar</button></div>
-    <div class="sums" style="margin:0">${[[proc.length, 'to process', proc.length ? ' hot' : ''], [now.length, 'installing now', ''], [sched, 'scheduled', ''], [upcoming.length - sched, 'not scheduled', ''], [afterJobs(ST_BACK).length, 'backorders', ''], [afterJobs(ST_WARR).length, 'warranty', '']].map(([n, l, c]) => `<span class="sum${c}"><b>${n}</b>${l}</span>`).join('')}</div></div></div>`;
+  const head = `<div class="phead opshead"><div class="oh-t"><div class="eyebrow">Finalize &amp; Process · Project Install · Backorders · Warranty</div><h1>Operations</h1></div>
+    <div class="oh-r"><div class="segctl" role="group" aria-label="Install schedule view"><button class="press${U.opsView !== 'cal' ? ' on' : ''}" data-act="opsView" data-v="list" aria-pressed="${U.opsView !== 'cal'}">List</button><button class="press${U.opsView === 'cal' ? ' on' : ''}" data-act="opsView" data-v="cal" aria-pressed="${U.opsView === 'cal'}">Calendar</button></div>
+    <div class="sums oh-p" style="margin:0">${[[proc.length, 'to process', proc.length ? ' hot' : ''], [now.length, 'installing now', ''], [sched, 'scheduled', ''], [upcoming.length - sched, 'not scheduled', ''], [afterJobs(ST_BACK).length, 'backorders', ''], [afterJobs(ST_WARR).length, 'warranty', '']].map(([n, l, c]) => `<span class="sum${c}"><b>${n}</b>${l}</span>`).join('')}</div></div></div>`;
   if (!opsJobs().length && !Object.keys(U.oleave).length && !afterJobs(ST_BACK).length && !afterJobs(ST_WARR).length && !Object.keys(U.aleave).length) {
     return head + `<div id="emslot"></div><div class="empty rise"><h2>No jobs in Finalize &amp; Process yet</h2><p>Jobs show up here once their Revise stage is complete, and stay through Backorders and Warranty Replacements. Jobs with Crewplan or Ops Email marked N/A are left off.</p></div>`;
   }

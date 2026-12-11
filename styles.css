@@ -1023,3 +1023,16 @@ select.ein{appearance:none;-webkit-appearance:none;background:var(--bg) url("dat
 .nplk svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--muted);pointer-events:none}
 .nplk .npin{padding-left:31px;font-size:13px;width:100%;box-sizing:border-box}
 @media (max-width:560px){.nplinks{grid-template-columns:minmax(0,1fr)}}
+
+/* Operations header (v5.7.13): switch always top-right on the title row; pills right-aligned under it on wide screens,
+   on their own full-width row on iPad and smaller, so nothing floats in the middle */
+.opshead{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t r" "t p";align-items:end;column-gap:16px;row-gap:10px}
+.opshead .oh-t{grid-area:t;min-width:0}
+.opshead .oh-r{display:contents}
+.opshead .segctl{grid-area:r;justify-self:end;align-self:start}
+.opshead .oh-p{grid-area:p;justify-content:flex-end}
+@media (max-width:1279px){
+  .opshead{grid-template-areas:"t r" "p p";align-items:start}
+  .opshead .segctl{align-self:end}
+  .opshead .oh-p{justify-content:flex-start}
+}
