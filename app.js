@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.7.4';
+const APP_VERSION = '5.7.5';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -424,8 +424,7 @@ function linkLine(p) {
       <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px">${url ? `<button class="btn press" data-act="plinkDel" data-v="${k}" style="margin-right:auto">Remove</button>` : ''}<button class="btn press" data-act="plinkCancel">Cancel</button><button class="btn pri press" data-act="plinkSave" data-v="${k}">Save</button></div></div>` : '';
     return `<span class="plwrap">${url ? `<a class="plink press" href="${esc(url)}" target="_blank" rel="noopener" title="Open ${PLINKS[k][0]}">${LINK_I[k]}${PLINKS[k][0]}</a><button class="plinkedit press" data-act="menu" data-kind="plink" data-key="${k}" title="Change ${PLINKS[k][0]} link" aria-label="Change ${PLINKS[k][0]} link">${svg(12, '<path d="M4 20h4L19 9l-4-4L4 16v4z"></path>', 2)}</button>` : `<button class="plink empty press" data-act="menu" data-kind="plink" data-key="${k}">${LINK_I[k]}Add ${PLINKS[k][0]}</button>`}${menu}</span>`;
   };
-  const map = p.address ? `<a class="plink press" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener" title="Open ${esc(p.address)} in Maps">${LINK_I.map}Map</a>` : '';
-  return `<div class="plinks">${chip('sp')}${chip('pd')}${map}</div>`;
+  return `<div class="plinks">${chip('sp')}${chip('pd')}</div>`;
 }
 function plinkBlur() { const ae = document.activeElement; if (ae && ae.dataset && ae.dataset.commit === 'plink') { U.busy = false; pendingRender = false; ae.blur(); } }
 function cleanUrl(v) { v = (v || '').trim(); if (!v) return ''; if (!/^https?:\/\//i.test(v)) v = 'https://' + v; return v; }
@@ -469,7 +468,7 @@ function bulkBar() {
   const dm = om('bdue') ? `<div class="smenu${U.menuFresh ? ' pop-in' : ''}" role="menu" style="min-width:210px"><div class="mhead">Target date</div>${quickDates().map(q => `<button class="mi" data-act="bulkDue" data-v="${q.iso}">${q.label}<span class="hint">${q.hint}</span></button>`).join('')}${calBlock('', 'data-act="bulkDue"')}<button class="mi danger" data-act="bulkDue" data-v="">Clear date</button></div>` : '';
   const btn = (kind, label, menu) => `<span style="position:relative"><button class="btn press" data-act="menu" data-kind="${kind}" data-key="bulk" ${n ? '' : 'disabled'} aria-haspopup="menu">${label}${I.down}</button>${menu}</span>`;
   return `<div class="bulkbar${appear ? ' appear' : ''}" role="toolbar" aria-label="Change selected tasks">
-    ${n ? `<b class="mono">${n}</b><span class="bbl">${n === 1 ? 'task' : 'tasks'} selected</span>` : `<span class="bbl">Tick tasks to change several at once</span>`}
+    ${n ? `<b class="mono">${n}</b><span class="bbl">${n === 1 ? 'task' : 'tasks'} selected</span>` : ''}
     <button class="btn plain press" data-act="bulkAll">Select all</button>${n ? `<button class="btn plain press" data-act="bulkNone">Clear</button>` : ''}
     <span style="flex:1"></span>
     ${btn('bpri', 'Priority', pm)}${btn('bst', 'Status', sm)}${btn('bdue', 'Date', dm)}
@@ -503,16 +502,22 @@ function folderPeekHtml(p) {
   return `<div class="fphead"><span>${esc(STAGES[cs])}</span><span class="fpc">${open.length ? open.length + ' open' : 'nothing open'}</span></div>
     ${open.length ? `<div class="fpsum">${['URGENT', 'MEDIUM', 'LOW'].filter(l => cnt[l]).map(l => `<span class="lv-bg-${l}">${bars(l)}${cnt[l]} ${PL[l].toLowerCase()}</span>`).join('')}</div>${rows}${open.length > 9 ? `<div class="fpmore">+ ${open.length - 9} more</div>` : ''}` : '<div class="fpmore">Every required step in this stage is done.</div>'}`;
 }
+/* big screens zoom the whole app (.gs-root zoom 1.1–1.4); fixed pop-ups inside it must be placed in un-zoomed units */
+function rootZoom() { const r = document.querySelector('.gs-root'); const z = r ? parseFloat(getComputedStyle(r).zoom) : 1; return z > 0 ? z : 1; }
 function folderPeekShow(el) {
   const p = S.projects[el.dataset.id]; if (!p || p.archived || U.menu) return;
   let tip = document.getElementById('fpeek'); const root = document.querySelector('.gs-root') || document.body;
   if (!tip) { tip = document.createElement('div'); tip.id = 'fpeek'; tip.setAttribute('role', 'tooltip'); root.appendChild(tip); }
   tip.innerHTML = folderPeekHtml(p); tip.classList.remove('on');
-  const r = el.getBoundingClientRect(); const vw = document.documentElement.clientWidth, vh = window.innerHeight;
-  const w = tip.offsetWidth, h = tip.offsetHeight;
-  let left = r.right + 10; if (left + w > vw - 8) left = r.left - w - 10; if (left < 8) left = Math.max(8, Math.min(r.left, vw - w - 8));
-  let top = Math.max(8, Math.min(r.top - 4, vh - h - 8));
-  tip.style.left = Math.round(left) + 'px'; tip.style.top = Math.round(top) + 'px';
+  const z = rootZoom(); const r = el.getBoundingClientRect(); const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const w = tip.offsetWidth * z, h = tip.offsetHeight * z, gap = 10;
+  /* beside the folder (right, else left); if neither side fits, below it, else above */
+  let left, top;
+  if (r.right + gap + w <= vw - 8) { left = r.right + gap; top = r.top; }
+  else if (r.left - gap - w >= 8) { left = r.left - gap - w; top = r.top; }
+  else { left = Math.min(Math.max(8, r.left), vw - w - 8); top = r.bottom + gap + h <= vh - 8 ? r.bottom + gap : r.top - gap - h; }
+  top = Math.max(8, Math.min(top, vh - h - 8));
+  tip.style.left = Math.round(left / z) + 'px'; tip.style.top = Math.round(top / z) + 'px';
   requestAnimationFrame(() => tip.classList.add('on'));
 }
 function folderPeekHide() { clearTimeout(U.peekT); const t = document.getElementById('fpeek'); if (t) t.classList.remove('on'); U.peekId = null; }
@@ -628,20 +633,20 @@ function placeFloat() {
   placeAt(f);
 }
 function placeAt(f) {
-  const r = f.anchor.getBoundingClientRect(), m = f.m, pad = 8, gap = 6;
-  if (m.classList.contains('dpmenu')) m.style.minWidth = Math.round(r.width) + 'px';
+  const z = rootZoom(); const r = f.anchor.getBoundingClientRect(), m = f.m, pad = 8, gap = 6;
+  if (m.classList.contains('dpmenu')) m.style.minWidth = Math.round(r.width / z) + 'px';
   m.style.maxHeight = ''; m.style.right = 'auto'; m.style.bottom = 'auto';
   const vw = document.documentElement.clientWidth, vh = window.innerHeight;
-  const w = m.offsetWidth, h = m.offsetHeight;
+  const w = m.offsetWidth * z, h = m.offsetHeight * z; /* all maths in screen pixels, then divided by the app's zoom */
   let left = f.alignLeft ? r.left : r.right - w;
   left = Math.max(pad, Math.min(left, vw - w - pad));
   const bar = f.anchor.closest && f.anchor.closest('.bulkbar'); const vr = bar ? bar.getBoundingClientRect() : r; /* bar menus sit clear of the bar */
   const below = vh - vr.bottom - gap - pad, above = vr.top - gap - pad;
   let top, up = false;
-  if (h <= below || below >= above) { top = vr.bottom + gap; if (h > below) m.style.maxHeight = Math.max(120, below) + 'px'; }
-  else { up = true; top = Math.max(pad, vr.top - gap - h); if (h > above) m.style.maxHeight = above + 'px'; }
+  if (h <= below || below >= above) { top = vr.bottom + gap; if (h > below) m.style.maxHeight = Math.round(Math.max(120, below) / z) + 'px'; }
+  else { up = true; top = Math.max(pad, vr.top - gap - Math.min(h, above)); if (h > above) m.style.maxHeight = Math.round(above / z) + 'px'; }
   m.classList.toggle('up', up);
-  m.style.left = Math.round(left) + 'px'; m.style.top = Math.round(top) + 'px';
+  m.style.left = Math.round(left / z) + 'px'; m.style.top = Math.round(top / z) + 'px';
 }
 window.addEventListener('scroll', () => placeFloat(), true);
 /* Stats chart: tapping a bar or milestone (iPad has no hover) shows its details in a toast */
@@ -694,6 +699,7 @@ function renderSide() {
     </div>
     <a href="#/settings" class="syncind" id="syncind"></a>
     ${installEvt && !isStandalone() ? `<button class="toggle press installbtn" data-act="install" title="Install Green Screen as an app" style="margin-top:-18px">${I.download}<span class="lbl">Install app</span></button>` : ''}
+    <button class="toggle kbt press" data-act="kbSheet" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (press ?)">${svg(16, '<rect x="2.5" y="6" width="19" height="12" rx="2.5"></rect><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9"></path>', 1.8)}<span class="lbl">Shortcuts <span class="kbd">?</span></span></button>
     <button class="toggle press" data-act="toggleSide" aria-label="${U.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}" title="${U.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}">${I.collapse}<span class="lbl">Collapse</span></button>
   </aside>`;
 }
@@ -2680,6 +2686,7 @@ document.addEventListener('click', (e) => {
     case 'deleteFolder': removeFolder(a.dataset.id, 'gone'); break;
     case 'stats': toggleStats(); break;
     case 'hist': toggleHist(); break;
+    case 'kbSheet': kbSheet(true); break;
     case 'bkNow': cloudBackup(true); break;
     case 'bkRestore': cloudRestore(v); break;
     case 'opsView': U.opsView = v; lsSet('gs5:opsView', v); U.menu = null; render(); break;

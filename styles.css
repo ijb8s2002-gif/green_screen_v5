@@ -973,3 +973,4 @@ select.ein{appearance:none;-webkit-appearance:none;background:var(--bg) url("dat
 .lv-bg-MEDIUM{background:color-mix(in srgb,var(--medium) 15%,transparent)}
 .lv-bg-LOW{background:var(--track)}
 @media (prefers-reduced-motion:reduce){#fpeek{transition:none}}
+.toggle.kbt+.toggle{margin-top:-24px}
