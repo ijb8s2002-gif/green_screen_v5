@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.7.13';
+const APP_VERSION = '5.8.0';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -118,7 +118,7 @@ const S = {
 const U = {
   route: { page: 'projects', id: null },
   opsView: lsGet('gs5:opsView', 'list'),
-  theme: lsGet(LS.theme, 'sand'),
+  theme: (t => ['sand', 'moss', 'stone', 'walnut', 'fog', 'clay', 'blueprint'].includes(t) ? t : 'sand')(lsGet(LS.theme, 'sand')),
   logo: lsGet(LS.logo, 'theme'),
   motion: lsGet(LS.motion, true),
   collapsed: lsGet(LS.side, false),
@@ -743,7 +743,8 @@ window.addEventListener('resize', () => { clearTimeout(fitSideT); fitSideT = set
    index.html (#gslogo) colored by --lgT (tile), --lgL (contours), --lgC (check). "Match theme"
    follows Sand / Moss / Stone; the other palettes work with any theme. Saved per device.
    ============================================================ */
-const LOGOS = [['theme', 'Match theme'], ['sage', 'Sage'], ['wheat', 'Wheat'], ['clay', 'Clay'], ['slate', 'Slate'], ['kraft', 'Kraft'], ['blackout', 'Blackout'], ['night', 'Night']];
+const LOGOS = [['theme', 'Match theme'], ['sage', 'Sage'], ['wheat', 'Wheat'], ['clay', 'Clay'], ['slate', 'Slate'], ['fog', 'Fog'], ['walnut', 'Walnut'], ['blueprint', 'Blueprint'], ['kraft', 'Kraft'], ['blackout', 'Blackout'], ['night', 'Night']];
+const THEME_IDS = ['sand', 'moss', 'stone', 'walnut', 'fog', 'clay', 'blueprint'];
 function logoSvg(size) { return `<svg class="gslogo" width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><use href="#gslogo"></use></svg>`; }
 let faviconKey = '';
 /* the browser tab icon follows the chosen logo colors (the installed app's home-screen icon is fixed at install) */
@@ -2153,7 +2154,7 @@ function restoreArch(id) {
    PAGE — Settings (full)
    ============================================================ */
 function pageSettings() {
-  const TH = { sand: ['#F2ECE1', '#EAE2D3', '#FBF8F2', '#2A2924', '#3E5940', 'Default'], moss: ['#121613', '#151915', '#1A1F1B', '#E6E2D6', '#A8C096', 'Dark'], stone: ['#ECECE8', '#E3E3DE', '#F9F9F7', '#25272A', '#44574B', 'Neutral'] };
+  const TH = { sand: ['#F2ECE1', '#EAE2D3', '#FBF8F2', '#2A2924', '#3E5940', 'Default'], moss: ['#121613', '#151915', '#1A1F1B', '#E6E2D6', '#A8C096', 'Dark'], stone: ['#ECECE8', '#E3E3DE', '#F9F9F7', '#25272A', '#44574B', 'Neutral'], walnut: ['#1C1815', '#181512', '#25201C', '#EDE4D6', '#B9C79A', 'Warm dark'], fog: ['#E8EDEC', '#DCE4E2', '#F7F9F9', '#1E2A28', '#2F5E57', 'Cool'], clay: ['#F0E4D8', '#E7D6C6', '#FBF5EE', '#2E2420', '#8A4B32', 'Terracotta'], blueprint: ['#13202E', '#0F1A26', '#1A293A', '#E4EBF3', '#9CCBB6', 'Navy'] };
   const tcards = Object.entries(TH).map(([id, [bg, side, panel, ink, acc, note]]) => `<button class="tcard press${U.theme === id ? ' on' : ''}" data-act="theme" data-v="${id}" aria-pressed="${U.theme === id}"><span class="tprev" style="background:${bg}"><span style="width:28%;background:${side}"></span><span style="flex:1;padding:8px;display:flex;flex-direction:column;gap:6px"><span style="height:8px;width:60%;border-radius:3px;background:${ink};opacity:.8"></span><span style="flex:1;border-radius:5px;background:${panel};display:flex;align-items:flex-end;padding:5px"><span style="height:4px;width:70%;border-radius:2px;background:${acc}"></span></span></span></span><span style="display:flex;justify-content:space-between"><span style="font-weight:500">${id[0].toUpperCase() + id.slice(1)}</span><span class="muted" style="font-size:12px">${note}</span></span></button>`).join('');
   const [a, b] = syncText();
   const np = activeProjects().length, na = Object.values(S.projects).filter(p => p.archived).length;
