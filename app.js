@@ -1,5 +1,5 @@
 /* Green Screen v5 — round 1: data & sync, sidebar & themes, New project, Projects, Project page */
-const APP_VERSION = '5.7.8';
+const APP_VERSION = '5.7.9';
 
 /* ============================================================
    CONSTANTS & DEFAULTS
@@ -509,7 +509,7 @@ function folderPeekShow(el) {
   let tip = document.getElementById('fpeek'); const root = document.querySelector('.gs-root') || document.body;
   if (!tip) { tip = document.createElement('div'); tip.id = 'fpeek'; tip.setAttribute('role', 'tooltip'); root.appendChild(tip); }
   tip.innerHTML = folderPeekHtml(p); tip.classList.remove('on');
-  const z = rootZoom(); const r = el.getBoundingClientRect(); const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const z = rootZoom(); const fr = el.getBoundingClientRect(); const tab = el.querySelector('.ftab'); const tt = tab ? Math.min(fr.top, tab.getBoundingClientRect().top) : fr.top; const r = { left: fr.left, right: fr.right, bottom: fr.bottom, top: tt }; const vw = document.documentElement.clientWidth, vh = window.innerHeight;
   const w = tip.offsetWidth * z, h = tip.offsetHeight * z, gap = 10;
   /* beside the folder (right, else left); if neither side fits, below it, else above */
   let left, top;
@@ -706,6 +706,16 @@ function renderSide() {
 }
 /* Sidebar open projects: show as many of the most recently edited as fit in the space above the
    sync status, so the list never needs scrolling, on any screen. Re-measured on resize and collapse. */
+/* v5.7.9: collapse/expand animates in place: the same sidebar element switches class so its width glides, the page widens with it, and the full re-render waits until the glide ends */
+function toggleSide() {
+  U.collapsed = !U.collapsed; lsSet(LS.side, U.collapsed);
+  const side = document.querySelector('.gs-root > .side');
+  if (!side || !motionOK()) { render(); setTimeout(fitSideProjects, 60); return; }
+  folderPeekHide();
+  side.classList.toggle('collapsed', U.collapsed);
+  const b = side.querySelector('[data-act="toggleSide"]'); if (b) { const t = U.collapsed ? 'Expand sidebar' : 'Collapse sidebar'; b.title = t; b.setAttribute('aria-label', t); }
+  clearTimeout(U.sideT); U.sideT = setTimeout(() => { render(); fitSideProjects(); }, 360);
+}
 function fitSideProjects() {
   const box = document.querySelector('.sideprojs'); if (!box) return;
   const wrap = box.parentElement; const items = [...box.querySelectorAll(':scope > .proj')];
@@ -2143,7 +2153,7 @@ function pageSettings() {
     const n = dCount(d.id); const open = m && m.kind === 'dcolor' && m.key === d.id;
     return `<div class="drow2"><div style="position:relative"><button class="swbtn press" data-act="menu" data-kind="dcolor" data-key="${d.id}" title="Change color" aria-haspopup="menu" aria-expanded="${open}" style="background:var(--c-${d.color})"></button>${open ? `<div class="smenu left${U.menuFresh ? ' pop-in' : ''}" role="menu" style="min-width:160px">${COLORS.map(([c, l]) => `<button class="mi${c === d.color ? ' cur' : ''}" data-act="dsetColor" data-id="${d.id}" data-v="${c}"><span class="dot" style="width:12px;height:12px;background:var(--c-${c})"></span>${l}</button>`).join('')}</div>` : ''}</div>
       <label style="min-width:0"><span class="sr">Designer name</span><input class="tin" id="dn-${d.id}" value="${esc(d.name)}" data-scommit="dname" data-id="${d.id}" autocomplete="off"></label>
-      <span class="mono" style="font-size:12px;color:var(--muted);text-align:right">${n} ${n === 1 ? 'project' : 'projects'}</span>
+      <span class="mono" style="font-size:12px;color:var(--muted);text-align:right" title="${n} ${n === 1 ? 'project' : 'projects'}">${n}<span class="pw"> ${n === 1 ? 'project' : 'projects'}</span></span>
       <button class="ibtn del press" data-act="ddel" data-id="${d.id}" ${n ? 'disabled' : ''} title="${n ? 'Reassign their projects before removing' : 'Remove ' + esc(d.name)}" aria-label="Remove ${esc(d.name)}">${I.x(14)}</button></div>`;
   }).join('');
   // crews
@@ -2436,7 +2446,7 @@ document.addEventListener('keydown', (e) => {
   if (!e.shiftKey) return;
   if (code === 'KeyN') { e.preventDefault(); openNewProject(); return; }
   { const gk = code.startsWith('Key') ? code.slice(3) : ''; if (KB_GO[gk]) { e.preventDefault(); if (U.route.page !== KB_GO[gk][0]) go('#/' + KB_GO[gk][0]); return; } }
-  if (code === 'BracketLeft') { e.preventDefault(); U.collapsed = !U.collapsed; lsSet(LS.side, U.collapsed); render(); setTimeout(fitSideProjects, 360); return; }
+  if (code === 'BracketLeft') { e.preventDefault(); toggleSide(); return; }
   const pri = { Digit1: 'LOW', Digit2: 'MEDIUM', Digit3: 'URGENT' }[code];
   if (pri || code === 'Enter') {
     e.preventDefault();
@@ -2671,7 +2681,7 @@ document.addEventListener('click', (e) => {
     case 'toastClose': U.toast = null; renderToast(); break;
     case 'promptArchive': { const pid = a.dataset.pid; U.toast = null; archiveById(pid); render(); break; }
     case 'promptOpen': { const pid = a.dataset.pid; U.toast = null; renderToast(); const pp = S.projects[pid]; if (pp && !pp.noArchivePrompt) { const q = clone(pp); q.noArchivePrompt = true; putProject(q, { keepTime: true }); } go('#/project/' + pid, { exit: true }); break; }
-    case 'toggleSide': U.collapsed = !U.collapsed; lsSet(LS.side, U.collapsed); render(); setTimeout(fitSideProjects, 360); break;
+    case 'toggleSide': toggleSide(); break;
     case 'newProject': openNewProject(); break;
     case 'npClose': if (U.np && !U.np.go) { U.np = null; renderModal(); } break;
     case 'npDesigner': U.np.d = v; renderModal(); break;
